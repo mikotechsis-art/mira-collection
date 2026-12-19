@@ -1,0 +1,76 @@
+"use server";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { isAdmin, signIn, signOut } from "@/lib/auth";
+import { UserError } from "@/lib/db";
+import { addItem, archiveItem, correctStock, editItem, receiveStock, undoMove } from "@/lib/inventory";
+import { addPayment, createShopOrder, deletePayment, fillFromStock, saveCosts, saveCustomer, updateStatus } from "@/lib/orders";
+import { addExpense, deleteExpense } from "@/lib/reports";
+import { showItem, showSamples } from "@/lib/shop";
+import { STATUSES } from "@/lib/status";
+import type { Result } from "./client";
+
+export async function login(_: string | null, form: FormData) {
+  const error = await signIn(String(form.get("password") ?? ""));
+  if (error) return error;
+  redirect("/admin");
+}
+
+export async function logout() {
+  await signOut();
+  redirect("/admin");
+}
+
+/** Every change goes through here: checks the sign-in, saves, and turns problems into a message. */
+async function change(work: () => Promise<unknown>, ok = "Saved."): Promise<Result> {
+  if (!(await isAdmin())) redirect("/admin");
+  try {
+    await work();
+  } catch (e) {
+    if (e instanceof z.ZodError) return { error: e.issues[0].message };
+    if (e instanceof UserError) return { error: e.message };
+    console.error("Admin change failed", e);
+    return { error: "That was not saved. Please try again in a moment." };
+  }
+  revalidatePath("/admin", "layout");
+  return { ok };
+}
+const Id = z.coerce.number().int().positive().max(2 ** 31 - 1);
+const id = (form: FormData, name = "id") => Id.parse(form.get(name));
+/** The form's fields. Lists of rows arrive as JSON text. */
+function fields(form: FormData, list?: string): Record<string, unknown> {
+  const all: Record<string, unknown> = Object.fromEntries(form);
+  if (list) try { all[list] = JSON.parse(String(all[list])); } catch { throw new UserError("Something in the list is not right. Reload the page and try again."); }
+  return all;
+}
+
+export async function newOrder(form: FormData) {
+  let made = 0;
+  const result = await change(async () => { made = await createShopOrder(fields(form, "lines")); });
+  if (result?.error) return result;
+  redirect(`/admin/orders/${made}`);
+}
+export const setStatus = async (form: FormData) => change(() => updateStatus(id(form), z.enum(STATUSES).parse(form.get("status"))), "");
+export const setCosts = async (form: FormData) => change(() => saveCosts(id(form), fields(form)));
+export const setCustomer = async (form: FormData) => change(() => saveCustomer(id(form), fields(form)));
+export const pay = async (form: FormData) => change(() => addPayment(id(form), fields(form)));
+export const removePayment = async (form: FormData) => change(() => deletePayment(id(form), id(form, "payment")), "");
+export const takeFromStock = async (form: FormData) => change(() => fillFromStock(id(form), z.coerce.number().int().min(0).parse(form.get("line")), z.coerce.number("Choose a stock item.").int().positive("Choose a stock item.").parse(form.get("sizeId"))), "");
+
+export async function newItem(form: FormData) {
+  let made = 0;
+  const result = await change(async () => { made = await addItem(fields(form, "sizes")); });
+  if (result?.error) return result;
+  redirect(`/admin/inventory/${made}`);
+}
+export const setItem = async (form: FormData) => change(() => editItem(id(form), fields(form)));
+export const addStock = async (form: FormData) => change(() => receiveStock(id(form), fields(form, "sizes")), "Stock added.");
+export const setCount = async (form: FormData) => change(() => correctStock(fields(form)), "Stock corrected.");
+export const removeMove = async (form: FormData) => change(() => undoMove(id(form)), "");
+export const setVisible = async (form: FormData) => change(() => showItem(id(form), form.get("visible") === "yes"), "");
+export const setSamples = async (form: FormData) => change(() => showSamples(form.get("visible") === "yes"), "");
+export const setArchived = async (form: FormData) => change(() => archiveItem(id(form), form.get("archived") === "yes"), "");
+
+export const newExpense = async (form: FormData) => change(() => addExpense(fields(form)));
+export const removeExpense = async (form: FormData) => change(() => deleteExpense(id(form)), "");
