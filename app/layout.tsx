@@ -15,7 +15,7 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1, view
 
 export default function Layout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`${display.variable} ${text.variable}`}>
+    <html lang="en" suppressHydrationWarning className={`${display.variable} ${text.variable}`}>
       <body>{children}</body>
     </html>
   );

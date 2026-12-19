@@ -32,18 +32,22 @@ const Input = z.object({
 
 export type PlaceResult = { ok: true; number: number; total: number } | { ok: false; error: string };
 
-export async function createOrder(raw: unknown): Promise<PlaceResult> {
+/** onNew runs once for an order that was really added, not when the same one is sent twice. */
+export async function createOrder(raw: unknown, onNew?: (id: number) => void): Promise<PlaceResult> {
   const parsed = Input.safeParse(raw);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
   try {
-    return await transaction((q) => placeOrder(q, parsed.data));
+    let added = 0;
+    const result = await transaction((q) => placeOrder(q, parsed.data, (id) => { added = id; }));
+    if (added) onNew?.(added);
+    return result;
   } catch (e) {
     if (e instanceof UserError) return { ok: false, error: e.message };
     throw e;
   }
 }
 
-async function placeOrder(q: Query, { key, name, phone, address, total: seenTotal, lines: wanted }: z.infer<typeof Input>): Promise<PlaceResult> {
+async function placeOrder(q: Query, { key, name, phone, address, total: seenTotal, lines: wanted }: z.infer<typeof Input>, added: (id: number) => void): Promise<PlaceResult> {
   // The same request sent twice (double tap, slow network) gives one order.
   const sent = async () => (await q<{ id: number; total: number }>("select id, total from orders where request_key = $1", [key])).at(0);
   const before = await sent();
@@ -75,6 +79,7 @@ async function placeOrder(q: Query, { key, name, phone, address, total: seenTota
     [key, name, phone, address, JSON.stringify(lines), total])).at(0);
   if (!row) return { ok: true, number: (await sent())!.id, total };
   await takeStock(q, row.id, fromStock(lines));
+  added(row.id);
   return { ok: true, number: row.id, total };
 }
 

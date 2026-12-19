@@ -5,18 +5,33 @@ import type { StockChoice } from "@/lib/inventory";
 import type { Customer, OrderLine } from "@/lib/orders";
 import { money } from "@/lib/products";
 import { PAY_METHODS } from "@/lib/status";
-import { login } from "./actions";
+import { login, logout, telegramLogin } from "./actions";
 import css from "./admin.module.css";
+import { askFirst, buzz, telegramData, webApp } from "./telegram/webapp";
 
 export function LoginForm() {
-  const [error, action, busy] = useActionState(login, null);
+  const [error, action, busy] = useActionState(login, null), router = useRouter();
+  const [telegram, setTelegram] = useState<{ data: string; checking: boolean; name?: string }>();
+  useEffect(() => {
+    const data = telegramData();
+    if (!data) return;
+    setTelegram({ data, checking: true });
+    telegramLogin(data).then((r) => { if (r.ok) router.refresh(); else setTelegram({ data, checking: false, name: r.name }); }, () => setTelegram({ data, checking: false }));
+  }, [router]);
+  if (telegram?.checking) return <p role="status">Opening...</p>;
   return (
     <form action={action}>
+      {telegram && <p>{telegram.name ? `Hello ${telegram.name}. Enter the admin password once. After that, this Telegram account opens the admin by itself.` : "Telegram could not confirm your account, so use the password. To try again, close this and open it from the bot."}</p>}
+      <input type="hidden" name="telegram" value={telegram?.data ?? ""} />
       <label>Password<input name="password" type="password" autoComplete="current-password" required autoFocus /></label>
       <button className="btn" disabled={busy}>Sign in</button>
       <p role="alert" className="error">{error}</p>
     </form>
   );
+}
+
+export function LogoutForm() {
+  return <form action={(form) => { form.set("telegram", telegramData()); return logout(form); }}><button>Sign out</button></form>;
 }
 
 /** Looks for new orders every 20 seconds while the page is open. */
@@ -40,13 +55,15 @@ export function ActionForm({ action, children, className, ask, fresh }: { action
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const button = (e.nativeEvent as SubmitEvent).submitter, question = typeof ask === "string" ? ask : ask?.[button?.getAttribute("value") ?? ""];
-    if (busy || (question && !confirm(question))) return;
+    if (busy) return;
     const data = new FormData(e.currentTarget, button);
     setResult(undefined);
     start(async () => {
+      if (question && !(await askFirst(question))) return;
       try {
         const r = await action(data);
         setResult(r);
+        buzz(r?.error ? "error" : "success");
         if (fresh && !r?.error) setRound((n) => n + 1);
       } catch (error) {
         unstable_rethrow(error); // lets a redirect through
@@ -176,7 +193,7 @@ export function CustomerFields({ known }: { known: Customer[] }) {
 }
 
 export function PrintButton() {
-  return <button type="button" className="btn" onClick={() => print()}>Print or save as PDF</button>;
+  return <button type="button" className="btn" onClick={() => { const app = webApp(); if (app) app.openLink(location.href); else print(); }}><span className={css.web}>Print or save as PDF</span><span className={css.tg}>Open in browser to print</span></button>;
 }
 export function CopyButton({ text }: { text: string }) {
   const [said, setSaid] = useState("");

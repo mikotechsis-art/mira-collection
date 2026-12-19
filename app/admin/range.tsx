@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { addDays, daysBetween, isDay, startOf, today } from "@/lib/dates";
+import { addDays, daysBetween, isDay, ranges, startOf, today } from "@/lib/dates";
 import css from "./admin.module.css";
 
 export type Search = Promise<Record<string, string | string[] | undefined>>;
@@ -14,15 +14,11 @@ export function readRange(asked: { from?: unknown; to?: unknown }) {
 }
 
 export function DateRange({ path, from, to }: { path: string; from: string; to: string }) {
-  const now = today(), month = startOf(now, "month"), lastMonth = startOf(addDays(month, -1), "month");
-  const ranges = [
-    ["Today", now, now], ["This week", startOf(now, "week"), now], ["This month", month, now],
-    ["Last month", lastMonth, addDays(month, -1)], ["This year", `${now.slice(0, 4)}-01-01`, now],
-  ];
+  const now = today();
   return (
     <div className={css.noprint}>
       <nav className={css.tabs} aria-label="Dates">
-        {ranges.map(([label, f, u]) => <Link key={label} href={`${path}?from=${f}&to=${u}`} aria-current={f === from && u === to ? "page" : undefined}>{label}</Link>)}
+        {ranges().map(([label, f, u]) => <Link key={label} href={`${path}?from=${f}&to=${u}`} aria-current={f === from && u === to ? "page" : undefined}>{label}</Link>)}
       </nav>
       <form className={css.search} key={from + to}>
         <label>From<input type="date" name="from" defaultValue={from} max={now} required /></label>

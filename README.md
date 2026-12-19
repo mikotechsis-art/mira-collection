@@ -37,3 +37,15 @@ Any other host that runs Next.js works too. Set two environment variables there:
 
 - `ADMIN_PASSWORD`: a long password for the admin pages
 - `DATABASE_URL`: a Postgres connection string. The tables are created on first use.
+
+## Admin inside Telegram
+
+The admin pages also run as a Telegram mini app, with the same data.
+
+1. In Telegram, open @BotFather, send `/newbot`, and copy the token it gives.
+2. Set `TELEGRAM_BOT_TOKEN` on the host and in `.env.render`, put the site online, then run `node scripts/telegram.mjs`. This connects the bot to the site.
+3. Open the bot and tap the button. Each account gives the admin password once. Accounts are listed, and can be removed, under **Telegram accounts** at the bottom of every admin page.
+
+The bot also answers in its chat: `/today`, `/orders`, `/unpaid`, `/stock`, `/report`, `/expenses` and `/excel`, or type a name, phone, order number or item. It sends a message for every new website order. Only the accounts above get any data.
+
+Keep the token private: whoever has it controls the bot.

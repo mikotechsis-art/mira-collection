@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { adminReady, isAdmin } from "@/lib/auth";
 import { stockAlerts } from "@/lib/inventory";
 import { countOrders, isTodo, listOrders, photoOf, sums, todoCounts } from "@/lib/orders";
@@ -20,7 +21,9 @@ export default async function Orders({ searchParams }: { searchParams: Promise<R
       </main>
     );
   }
-  const { show, q } = await searchParams;
+  const { show, q, go } = await searchParams;
+  // The bot's buttons open one page. They come through here, so signing in works first.
+  if (typeof go === "string" && /^(expenses|(orders|inventory)\/(new|\d{1,9}))$/.test(go)) redirect(`/admin/${go}`);
   const status = STATUSES.find((s) => s === show), todo = isTodo(show) ? show : undefined, search = typeof q === "string" ? q.trim().slice(0, 80) : "";
   const [orders, counts, need, stock] = await Promise.all([listOrders(todo ?? status, search), countOrders(), todoCounts(), stockAlerts()]);
   const todos = [

@@ -19,6 +19,15 @@ export function startOf(day: string, unit: Unit) {
   return unit === "week" ? addDays(day, -((utc(day).getUTCDay() + 6) % 7)) : day;
 }
 
+/** The dates people ask for most: name, first day, last day. */
+export function ranges(): [string, string, string][] {
+  const now = today(), month = startOf(now, "month"), lastMonth = startOf(addDays(month, -1), "month");
+  return [
+    ["Today", now, now], ["This week", startOf(now, "week"), now], ["This month", month, now],
+    ["Last month", lastMonth, addDays(month, -1)], ["This year", `${now.slice(0, 4)}-01-01`, now],
+  ];
+}
+
 /** The dates to compare with: the same days of the week, month or year before, or else the days just before. */
 export function before(from: string, to: string): [string, string] {
   const n = daysBetween(from, to) + 1;

@@ -2,22 +2,35 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { isAdmin, signIn, signOut } from "@/lib/auth";
+import { isAdmin, signIn, signOut, stamp, startSession } from "@/lib/auth";
 import { UserError } from "@/lib/db";
 import { addItem, archiveItem, correctStock, editItem, receiveStock, undoMove } from "@/lib/inventory";
 import { addPayment, createShopOrder, deletePayment, editGoods, fillFromStock, saveCosts, saveCustomer, updateStatus } from "@/lib/orders";
 import { addExpense, deleteExpense, editExpense } from "@/lib/reports";
 import { showItem, showSamples } from "@/lib/shop";
 import { STATUSES } from "@/lib/status";
+import { forget, isRemembered, readPerson, remember } from "@/lib/telegram";
 import type { Result } from "./client";
 
 export async function login(_: string | null, form: FormData) {
-  const error = await signIn(String(form.get("password") ?? ""));
+  const person = readPerson(form.get("telegram"));
+  const error = await signIn(String(form.get("password") ?? ""), person ?? undefined);
   if (error) return error;
+  if (person) await remember(person);
   redirect("/admin");
 }
 
-export async function logout() {
+/** Opens the admin for a Telegram account that gave the password before. */
+export async function telegramLogin(data: string): Promise<{ ok: boolean; name?: string }> {
+  const person = readPerson(data);
+  if (!person || !(await isRemembered(person.id))) return { ok: false, name: person?.name };
+  await startSession(person);
+  return { ok: true };
+}
+
+export async function logout(form: FormData) {
+  const person = readPerson(form.get("telegram"), Infinity);
+  if (person && (await isAdmin())) await forget(person.id); // or Telegram would sign straight back in
   await signOut();
   redirect("/admin");
 }
@@ -52,6 +65,15 @@ export async function newOrder(form: FormData) {
   redirect(`/admin/orders/${made}`);
 }
 export const setStatus = async (form: FormData) => change(() => updateStatus(id(form), z.enum(STATUSES).parse(form.get("status"))), "");
+export const forgetPerson = async (form: FormData) => change(() => forget(z.coerce.number().int().positive().parse(form.get("person"))), "Removed.");
+
+/** Telegram saves files without the sign-in cookie, so it gets a link that works for 10 minutes. */
+export async function downloadLink(address: string): Promise<string | null> {
+  if (!(await isAdmin()) || !/^\/admin\/export\/[a-z]+(\?from=[\d-]+&to=[\d-]+)?$/.test(address)) return null;
+  const link = `${address}${address.includes("?") ? "&" : "?"}until=${Date.now() + 600_000}`;
+  return `${link}&stamp=${stamp(link)}`;
+}
+
 export const setGoods = async (form: FormData) => change(() => editGoods(id(form), fields(form, "lines")));
 export const setCosts = async (form: FormData) => change(() => saveCosts(id(form), fields(form)));
 export const setCustomer = async (form: FormData) => change(() => saveCustomer(id(form), fields(form)));
