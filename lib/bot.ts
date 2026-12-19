@@ -76,58 +76,66 @@ const choices = (kind: "r" | "e", on: PeriodKey): Button[][] => {
 
 async function reportPage(key: PeriodKey): Promise<View> {
   const [label, from, to] = period(key), [wasFrom, wasTo] = before(from, to);
-  const [{ total: t, top }, { total: was }, counts, fresh] = await Promise.all([report(from, to, "month"), report(wasFrom, wasTo, "month"), todoCounts(), key === "today" ? listOrders(undefined, "", 200) : null]);
+  const [{ total: t, top }, { total: was }, counts, latest, spent] = await Promise.all([report(from, to, "month"), report(wasFrom, wasTo, "month"), todoCounts(), key === "today" ? listOrders(undefined, "", 200) : null, key === "today" ? listExpenses(from, to) : []]);
+  const fresh = latest?.filter((o) => dayOf(new Date(o.created_at)) === from), shown = fresh?.slice(0, SIZE) ?? [];
   const change = (now: number, old: number) => (old > 0 && now !== old ? ` (${now > old ? "▲" : "▼"} ${Math.round(Math.abs(now / old - 1) * 100)}%)` : "");
   const lines = [
     `${b(label)}\n${spell(from, to)}`, "",
     `Sales: ${b(br(t.sales))}${change(t.sales, was.sales)}`,
     `Profit: ${b(br(profit(t)))}${change(profit(t), profit(was))}`,
     `Delivered: ${b(many(t.orders, "order"))}, ${many(t.pieces, "piece")}`,
-    ...(fresh ? [`New orders: ${b(fresh.filter((o) => dayOf(new Date(o.created_at)) === from).length)}`] : []),
+    ...(fresh ? [`New orders: ${b(fresh.length)}`] : []),
     `Customers paid: ${b(br(t.received))}`, `Tax paid: ${b(br(taxPaid(t)))}`, `Other expenses: ${b(br(t.expenses))}`,
     ...(top.length && key !== "today" ? ["", b("Best sellers"), ...top.slice(0, 5).map((x, i) => `${i + 1}. ${safe(cut(x.name, 60))}: ${x.pieces}`)] : []),
     ...(t.missing ? ["", `⚠️ ${many(t.missing, "delivered order has", "delivered orders have")} no Shein cost yet, so the real profit is lower.`] : []),
+    ...(shown.length ? ["", b("New orders today"), ...shown.map(orderLine), ...(fresh!.length > shown.length ? [`and ${fresh!.length - shown.length} more`] : [])] : []),
+    ...(spent.length ? ["", b("Spent today"), ...spent.slice(0, SIZE).map(expenseLine), ...(spent.length > SIZE ? [`and ${spent.length - SIZE} more`] : [])] : []),
     "", `To collect from customers now: ${b(br(counts.owed))}`, `▲ ▼ compare with ${spell(wasFrom, wasTo)}.`,
   ];
-  return { text: lines.join("\n"), rows: [...choices("r", key), [go("📄 Send as Excel", `x:report:${key}`)], [MENU]] };
+  return { text: lines.join("\n"), rows: [...orderButtons(shown), ...choices("r", key), [go("📄 Send as Excel", `x:report:${key}`)], [MENU]] };
 }
 
-async function expensesPage(key: PeriodKey): Promise<View> {
+const expenseLine = (e: { day: string; note: string; amount: number }) => `${showDay(e.day)}: ${safe(cut(e.note, 60))}, ${br(e.amount)}`;
+const LONG = 15;
+async function expensesPage(key: PeriodKey, page = 0): Promise<View> {
   const [label, from, to] = period(key), all = await listExpenses(from, to), sum = new Map<ExpenseKind, number>();
   for (const e of all) sum.set(e.kind, (sum.get(e.kind) ?? 0) + e.amount);
   const lines = [`${b(`Expenses, ${label.toLowerCase()}`)}\n${spell(from, to)}`, ""];
   if (!all.length) lines.push("No expenses in these dates.");
-  else lines.push(`Total: ${b(br(all.reduce((a, e) => a + e.amount, 0)))}`, ...[...sum].sort((x, y) => y[1] - x[1]).map(([k, n]) => `${EXPENSE_KINDS[k]}: ${br(n)}`), "", b("Latest"), ...all.slice(0, 8).map((e) => `${showDay(e.day)}: ${safe(cut(e.note, 60))}, ${br(e.amount)}`));
-  return { text: lines.join("\n"), rows: [...choices("e", key), [go("📄 Send as Excel", `x:expenses:${key}`)], app("Add an expense", "expenses"), [MENU]] };
+  else lines.push(`Total: ${b(br(all.reduce((a, e) => a + e.amount, 0)))}`, ...[...sum].sort((x, y) => y[1] - x[1]).map(([k, n]) => `${EXPENSE_KINDS[k]}: ${br(n)}`), "", b(`Newest first${all.length > LONG ? `, page ${page + 1} of ${Math.ceil(all.length / LONG)}` : ""}`), ...all.slice(page * LONG, (page + 1) * LONG).map(expenseLine));
+  const turn = [...(page ? [go("‹ Newer", `e:${key}:${page - 1}`)] : []), ...(all.length > (page + 1) * LONG ? [go("Older ›", `e:${key}:${page + 1}`)] : [])];
+  return { text: lines.join("\n"), rows: [turn, ...choices("e", key), [go("📄 Send as Excel", `x:expenses:${key}`)], app("Add an expense", "expenses"), [MENU]] };
 }
 
-async function ordersMenu(): Promise<View> {
+/** The buttons under the newest orders, to see only some of them. */
+async function orderFilters(): Promise<Button[][]> {
   const [counts, need] = await Promise.all([countOrders(), todoCounts()]);
   const by = STATUSES.map((s) => go(`${DOT[s]} ${LABEL[s]} (${counts[s]})`, `o:${s}:0`));
-  return {
-    text: `${b("Orders")}\n\nChoose which ones to see.`,
-    rows: [by.slice(0, 2), by.slice(2, 4), [by[4], go("All", "o:all:0")],
-      [go(`💰 Not fully paid (${need.due})`, "o:due:0")], [go(`❓ Shein cost missing (${need.costs})`, "o:costs:0")], ...(need.refund ? [[go(`↩️ Money to give back (${need.refund})`, "o:refund:0")]] : []),
-      app("Add a new order", "orders/new"), [MENU]],
-  };
+  return [by.slice(0, 2), by.slice(2, 4), by.slice(4),
+    [go(`💰 Not fully paid (${need.due})`, "o:due:0")], [go(`❓ Shein cost missing (${need.costs})`, "o:costs:0")], ...(need.refund ? [[go(`↩️ Money to give back (${need.refund})`, "o:refund:0")]] : []),
+    app("Add a new order", "orders/new")];
 }
 
 const SIZE = 8;
 const TODO_NAMES: Record<Todo, string> = { due: "Not fully paid", costs: "Shein cost missing", refund: "Money to give back" };
 const orderLine = (o: Order) => `${DOT[o.status]} ${b(o.id)} ${safe(cut(o.name, 40))}, ${br(o.total)}${o.status !== "cancelled" && o.total > o.paid ? `, owes ${b(br(o.total - o.paid))}` : ""}${o.status === "cancelled" && o.paid > 0 ? `, give back ${b(br(o.paid))}` : ""}`;
-/** A button for each order, three in a row. */
+/** The same with the day and what was ordered, for the lists. */
+const orderEntry = (o: Order) => `${orderLine(o)}\n${showDay(dayOf(new Date(o.created_at)))}: ${safe(cut(o.lines.map((l) => `${l.n} x ${l.name}`).join(", "), 90))}`;
+/** A button for each order, two in a row. */
 function orderButtons(orders: Order[]) {
   const rows: Button[][] = [];
-  orders.forEach((o, i) => { if (i % 3) rows.at(-1)!.push(go(`${o.id}`, `v:${o.id}`)); else rows.push([go(`${o.id}`, `v:${o.id}`)]); });
+  orders.forEach((o, i) => { const open = go(`${o.id} ${cut(o.name, 16)}`, `v:${o.id}`); if (i % 2) rows.at(-1)!.push(open); else rows.push([open]); });
   return rows;
 }
 async function ordersPage(show: Status | Todo | undefined, page: number): Promise<View> {
-  const found = await listOrders(show, "", (page + 1) * SIZE + 1), orders = found.slice(page * SIZE, (page + 1) * SIZE), key = show ?? "all";
-  const title = !show ? "All orders" : isTodo(show) ? TODO_NAMES[show] : `${LABEL[show]} orders`;
+  const [found, filters] = await Promise.all([listOrders(show, "", (page + 1) * SIZE + 1), show ? [] : orderFilters()]);
+  const owed = show === "due" && !page ? (await todoCounts()).owed : 0;
+  const orders = found.slice(page * SIZE, (page + 1) * SIZE), key = show ?? "all";
+  const title = !show ? "Orders, newest first" : isTodo(show) ? TODO_NAMES[show] : `${LABEL[show]} orders`;
   const turn = [...(page ? [go("‹ Newer", `o:${key}:${page - 1}`)] : []), ...(found.length > (page + 1) * SIZE ? [go("Older ›", `o:${key}:${page + 1}`)] : [])];
   return {
-    text: [b(title), "", ...(orders.length ? [...orders.map(orderLine), "", "Tap a number to open the order."] : ["Nothing here."])].join("\n"),
-    rows: [...orderButtons(orders), turn, [go("‹ Orders", "orders"), MENU]],
+    text: [b(title), ...(owed ? [`To collect: ${b(br(owed))}`] : []), "", ...(orders.length ? [orders.map(orderEntry).join("\n\n"), "", "Tap an order below to open it."] : ["Nothing here."])].join("\n"),
+    rows: [...orderButtons(orders), turn, ...filters, [...(show || page ? [go("‹ Orders", "orders")] : []), MENU]],
   };
 }
 
@@ -164,15 +172,13 @@ const itemLine = (i: Item) => `${i.qty <= 0 ? "🔴" : i.qty <= i.low_at ? "🟠
 const itemButtons = (items: Item[]) => items.map((i) => [go(cut(i.name, 40), `i:${i.id}`)]);
 async function stockPage(show: string, page: number): Promise<View> {
   const all = await listItems(), low = all.filter((i) => i.qty > 0 && i.qty <= i.low_at), out = all.filter((i) => i.qty <= 0);
-  const list = show === "low" ? low : show === "out" ? out : show === "all" ? all : null;
-  const tabs = [go(`🟠 Running low (${low.length})`, "stock:low:0"), go(`🔴 Sold out (${out.length})`, "stock:out:0")];
-  if (!list) {
-    const pieces = all.reduce((a, i) => a + i.qty, 0);
-    return { text: [b("Stock"), "", `${b(many(pieces, "piece"))} of ${many(all.length, "item")}`, `They cost you ${b(br(all.reduce((a, i) => a + i.value, 0)))}`, `They sell for ${b(br(all.reduce((a, i) => a + i.qty * i.price, 0)))}`].join("\n"), rows: [tabs, [go("All items", "stock:all:0")], app("Add an item", "inventory/new"), [MENU]] };
-  }
-  const items = list.slice(page * SIZE, (page + 1) * SIZE);
-  const turn = [...(page ? [go("‹ Back", `stock:${show}:${page - 1}`)] : []), ...(list.length > (page + 1) * SIZE ? [go("More ›", `stock:${show}:${page + 1}`)] : [])];
-  return { text: [b(show === "low" ? "Running low" : show === "out" ? "Sold out" : "All items"), "", ...(items.length ? items.map(itemLine) : ["Nothing here."])].join("\n"), rows: [...itemButtons(items), turn, [go("‹ Stock", "stock"), MENU]] };
+  const list = show === "low" ? low : show === "out" ? out : all, part = list !== all, key = part ? show : "all", items = list.slice(page * SIZE, (page + 1) * SIZE);
+  const turn = [...(page ? [go("‹ Back", `stock:${key}:${page - 1}`)] : []), ...(list.length > (page + 1) * SIZE ? [go("More ›", `stock:${key}:${page + 1}`)] : [])];
+  const worth = part || page ? [] : [`${b(many(all.reduce((a, i) => a + i.qty, 0), "piece"))} of ${many(all.length, "item")}`, `They cost you ${b(br(all.reduce((a, i) => a + i.value, 0)))}`, `They sell for ${b(br(all.reduce((a, i) => a + i.qty * i.price, 0)))}`];
+  return {
+    text: [b(show === "low" ? "Running low" : show === "out" ? "Sold out" : "Stock"), ...worth, "", ...(items.length ? [...items.map(itemLine), "", "Tap an item below to open it."] : ["Nothing here."])].join("\n"),
+    rows: [...itemButtons(items), turn, ...(part ? [] : [[go(`🟠 Running low (${low.length})`, "stock:low:0"), go(`🔴 Sold out (${out.length})`, "stock:out:0")], app("Add an item", "inventory/new")]), [...(part || page ? [go("‹ Stock", "stock")] : []), MENU]],
+  };
 }
 async function itemPage(id: number): Promise<View> {
   const i = await getItem(id);
@@ -204,7 +210,7 @@ const files = (): View => ({ text: `${b("Excel files")}\n\nChoose one and it is 
 /* ── Answering ── */
 const send = (chat: number, v: View) => call("sendMessage", { chat_id: chat, text: v.text, parse_mode: "HTML", link_preview_options: { is_disabled: true }, reply_markup: { inline_keyboard: v.rows.filter((r) => r.length) } });
 const COMMANDS: Record<string, (person: number) => Promise<View> | View> = {
-  start: menu, menu, help: menu, today: () => reportPage("today"), report: () => reportPage("month"), orders: ordersMenu, unpaid: () => ordersPage("due", 0), stock: () => stockPage("", 0), expenses: () => expensesPage("month"), excel: files,
+  start: menu, menu, help: menu, today: () => reportPage("today"), report: () => reportPage("month"), orders: () => ordersPage(undefined, 0), unpaid: () => ordersPage("due", 0), stock: () => stockPage("", 0), expenses: () => expensesPage("month"), excel: files,
 };
 const stranger = (): View => ({ text: `This bot is only for the owner of ${safe(SHOP.name)}.\n\nIf that is you, open the admin and type the admin password once. Then come back and press /start.`, rows: [app("Open the admin")] });
 
@@ -212,10 +218,10 @@ const stranger = (): View => ({ text: `This bot is only for the owner of ${safe(
 async function press(data: string, person: number, chat: number): Promise<{ view?: View; note?: string }> {
   const [what, a = "", n = ""] = data.split(":"), id = /^\d{1,9}$/.test(a) ? Number(a) : 0, page = /^\d{1,4}$/.test(n) ? Number(n) : 0;
   if (what === "menu") return { view: await menu(person) };
-  if (what === "orders") return { view: await ordersMenu() };
+  if (what === "orders") return { view: await ordersPage(undefined, 0) };
   if (what === "files") return { view: files() };
   if (what === "r" && isPeriod(a)) return { view: await reportPage(a) };
-  if (what === "e" && isPeriod(a)) return { view: await expensesPage(a) };
+  if (what === "e" && isPeriod(a)) return { view: await expensesPage(a, page) };
   if (what === "o") return { view: await ordersPage(isTodo(a) ? a : STATUSES.find((s) => s === a), page) };
   if (what === "stock") return { view: await stockPage(a, page) };
   if (what === "i" && id) return { view: await itemPage(id) };
