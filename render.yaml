@@ -1,0 +1,17 @@
+# Render reads this file to set up the site. Secrets are typed in on Render, never saved here.
+services:
+  - type: web
+    name: mira-collection
+    runtime: node
+    plan: free
+    region: frankfurt # next to the Neon database
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /icon.svg # does not touch the database, so Neon can sleep when nobody visits
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: DATABASE_URL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false

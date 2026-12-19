@@ -31,7 +31,8 @@ Set `sample: false` once the products are real.
 
 ## Put it online
 
-Host it anywhere that runs Next.js and set two environment variables:
+The database is on Neon and the site runs on Render. `render.yaml` holds Render's settings, and every push to `main` updates the site.
+Any other host that runs Next.js works too. Set two environment variables there:
 
 - `ADMIN_PASSWORD`: a long password for the admin pages
 - `DATABASE_URL`: a Postgres connection string. The tables are created on first use.

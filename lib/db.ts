@@ -113,7 +113,7 @@ async function connect(): Promise<Db> {
       },
     };
   }
-  if (process.env.VERCEL) throw new Error("Set DATABASE_URL: this host does not keep files, so orders would be lost.");
+  if (process.env.VERCEL || process.env.RENDER) throw new Error("Set DATABASE_URL: this host does not keep files, so orders would be lost.");
   const { PGlite } = await import("@electric-sql/pglite");
   const dir = path.join(process.env.SHOP_DATA_DIR || path.join(process.cwd(), ".data"), "orders");
   mkdirSync(dir, { recursive: true });
