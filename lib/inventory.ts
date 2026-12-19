@@ -14,6 +14,7 @@ const amount = z.coerce.number("Enter amounts as numbers.").min(0, "Amounts cann
 export const cost = z.preprocess(blankAs(0), amount);
 export const optionalCost = z.preprocess(blankAs(null), z.union([z.null(), amount]));
 export const price = z.preprocess(blankAs(undefined), z.coerce.number("Enter the selling price.").int("Use whole Br for selling prices.").min(0, "Amounts cannot be below 0.").max(BIG, "That amount is too large."));
+export const whole = z.preprocess(blankAs(0), z.coerce.number("Enter amounts as numbers.").int("Use whole numbers.").min(0, "Amounts cannot be below 0.").max(BIG, "That amount is too large."));
 export const link = z.string().trim().max(1000, "That link is too long.").refine((v) => !v || /^https?:\/\/\S+$/i.test(v), "A link must start with https://").default("");
 export const pastDay = z.string("Choose a date.").refine(isDay, "Choose a date.").refine((d) => d <= today(), "The date cannot be in the future.");
 /** SQL for a chosen day: now if it is today, otherwise noon on that day. */
@@ -23,6 +24,7 @@ const Details = z.object({
   name: z.string().trim().min(2, "Enter the item name.").max(120, "That name is too long."),
   category: z.string().trim().max(60, "That category is too long.").default(""),
   link, price,
+  low_at: z.preprocess(blankAs(2), whole),
 });
 const Batch = z.object({
   day: pastDay, unit_cost: cost, unit_shipping: cost, unit_tax: cost,
@@ -67,7 +69,7 @@ export async function addItem(raw: Record<string, unknown>) {
   return transaction(async (q) => {
     const photo = await savePhoto(q, raw.photo);
     if (visible && !photo) throw new UserError("Add a photo first, so customers can see it.");
-    const [row] = await q<{ id: number }>("insert into items (name, category, link, price, photo, visible) values ($1, $2, $3, $4, $5, $6) returning id", [item.name, item.category, item.link, item.price, photo, visible]);
+    const [row] = await q<{ id: number }>("insert into items (name, category, link, price, photo, visible, low_at) values ($1, $2, $3, $4, $5, $6, $7) returning id", [item.name, item.category, item.link, item.price, photo, visible, item.low_at]);
     await receive(q, row.id, batch);
     return row.id;
   });
@@ -79,7 +81,7 @@ export async function editItem(id: number, raw: Record<string, unknown>) {
     const old = (await q<{ photo: number | null }>("select photo from items where id = $1 for update", [id])).at(0);
     if (!old) throw new UserError("That item no longer exists.");
     const photo = await savePhoto(q, raw.photo);
-    await q("update items set name = $2, category = $3, link = $4, price = $5, photo = coalesce($6::int, photo) where id = $1", [id, item.name, item.category, item.link, item.price, photo]);
+    await q("update items set name = $2, category = $3, link = $4, price = $5, photo = coalesce($6::int, photo), low_at = $7 where id = $1", [id, item.name, item.category, item.link, item.price, photo, item.low_at]);
     if (photo && old.photo) await q("delete from photos where id = $1", [old.photo]);
   });
 }
@@ -165,7 +167,7 @@ export async function undoMove(id: number) {
 }
 
 export type Item = {
-  id: number; name: string; category: string; link: string; price: number; photo: number | null; archived: boolean; visible: boolean;
+  id: number; name: string; category: string; link: string; price: number; photo: number | null; archived: boolean; visible: boolean; low_at: number;
   sizes: { id: number; size: string; qty: number }[]; qty: number; value: number;
   unit_cost: number; unit_shipping: number; unit_tax: number; sold: number; sold_for: number;
 };
@@ -182,7 +184,7 @@ with per_size as (
   select s.item_id, sum((l->>'n')::int)::int as n, sum((l->>'n')::int * (l->>'price')::int)::float8 as amount
   from orders o cross join jsonb_array_elements(o.lines) l join item_sizes s on s.id = (l->>'sizeId')::int where o.status = 'delivered' group by s.item_id
 )
-select i.id, i.name, i.category, i.link, i.price, i.photo, i.archived, i.visible, coalesce(st.sizes, '[]'::jsonb) as sizes, coalesce(st.qty, 0) as qty,
+select i.id, i.name, i.category, i.link, i.price, i.photo, i.archived, i.visible, i.low_at, coalesce(st.sizes, '[]'::jsonb) as sizes, coalesce(st.qty, 0) as qty,
   coalesce(st.c + st.sh + st.t, 0)::float8 as value,
   coalesce(st.c / nullif(st.qty, 0), la.unit_cost, 0)::float8 as unit_cost,
   coalesce(st.sh / nullif(st.qty, 0), la.unit_shipping, 0)::float8 as unit_shipping,
@@ -192,6 +194,12 @@ from items i left join stock st on st.item_id = i.id left join latest la on la.i
 
 export const listItems = (search = "", archived = false) =>
   query<Item>(`${ITEMS} where i.archived = $2 and ($1 = '' or strpos(lower(i.name || ' ' || i.category), lower($1)) > 0) order by i.id desc`, [search, archived]);
+/** How many items in use have run out, or are down to their warning number. */
+export async function stockAlerts() {
+  const [r] = await query<{ low: number; out: number }>(`select count(*) filter (where qty > 0 and qty <= low_at)::int as low, count(*) filter (where qty <= 0)::int as out
+    from (select i.low_at, coalesce(sum(m.qty), 0) as qty from items i left join item_sizes s on s.item_id = i.id left join stock_moves m on m.size_id = s.id where not i.archived group by i.id) x`);
+  return r;
+}
 export const getItem = async (id: number) => (await query<Item>(`${ITEMS} where i.id = $1`, [id])).at(0);
 
 export type Move = { id: number; size: string; at: Date; kind: "receive" | "sale" | "return" | "adjust"; qty: number; unit_cost: number; unit_shipping: number; unit_tax: number; order_id: number | null; note: string; latest: boolean };
@@ -201,6 +209,7 @@ export const listMoves = (itemId: number) =>
     from stock_moves m join item_sizes s on s.id = m.size_id where s.item_id = $1 order by m.id desc limit 200`, [itemId]);
 
 export type StockChoice = { sizeId: number; name: string; size: string; qty: number; price: number };
-export const stockChoices = () =>
-  query<StockChoice>(`select s.id as "sizeId", i.name, s.size, sum(m.qty)::int as qty, i.price from items i join item_sizes s on s.item_id = i.id join stock_moves m on m.size_id = s.id
-    where not i.archived group by s.id, i.id having sum(m.qty) > 0 order by i.name, s.id`);
+/** With an order id, the pieces that order already holds count as free, so it can be changed. */
+export const stockChoices = (orderId = 0) =>
+  query<StockChoice>(`select s.id as "sizeId", i.name, s.size, (sum(m.qty) filter (where m.order_id is distinct from $1::int))::int as qty, i.price from items i join item_sizes s on s.item_id = i.id join stock_moves m on m.size_id = s.id
+    where not i.archived group by s.id, i.id having sum(m.qty) filter (where m.order_id is distinct from $1::int) > 0 order by i.name, s.id`, [orderId]);

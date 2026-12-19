@@ -2,6 +2,7 @@
 import { unstable_rethrow, useRouter } from "next/navigation";
 import { useActionState, useEffect, useRef, useState, useTransition, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import type { StockChoice } from "@/lib/inventory";
+import type { Customer, OrderLine } from "@/lib/orders";
 import { money } from "@/lib/products";
 import { PAY_METHODS } from "@/lib/status";
 import { login } from "./actions";
@@ -32,13 +33,15 @@ export function Refresher() {
 
 export type Result = { error?: string; ok?: string } | undefined;
 
-/** A form that keeps what was typed when saving fails. fresh = empty it again after saving. */
-export function ActionForm({ action, children, className, ask, fresh }: { action: (form: FormData) => Promise<Result>; children: ReactNode; className?: string; ask?: string; fresh?: boolean }) {
+/** A form that keeps what was typed when saving fails. fresh = empty it again after saving.
+    ask = a question before saving, or one for each button value that needs it. */
+export function ActionForm({ action, children, className, ask, fresh }: { action: (form: FormData) => Promise<Result>; children: ReactNode; className?: string; ask?: string | Record<string, string>; fresh?: boolean }) {
   const [busy, start] = useTransition(), [result, setResult] = useState<Result>(), [round, setRound] = useState(0);
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (busy || (ask && !confirm(ask))) return;
-    const data = new FormData(e.currentTarget, (e.nativeEvent as SubmitEvent).submitter);
+    const button = (e.nativeEvent as SubmitEvent).submitter, question = typeof ask === "string" ? ask : ask?.[button?.getAttribute("value") ?? ""];
+    if (busy || (question && !confirm(question))) return;
+    const data = new FormData(e.currentTarget, button);
     setResult(undefined);
     start(async () => {
       try {
@@ -116,19 +119,57 @@ export function SizeRows({ sizes }: { sizes: string[] }) {
   );
 }
 
-type Draft = { key: number; sizeId: string; name: string; size: string; link: string; n: string; price: string };
+/** Phone, name and address. A known phone number fills in the rest. */
+export function CustomerFields({ known }: { known: Customer[] }) {
+  const [c, setC] = useState({ phone: "", name: "", address: "" });
+  const digits = (p: string) => p.replace(/\D/g, "").slice(-9), find = (p: string) => (digits(p).length === 9 ? known.find((k) => digits(k.phone) === digits(p)) : undefined);
+  const match = find(c.phone), set = (part: Partial<typeof c>) => setC((old) => ({ ...old, ...part }));
+  function phone(value: string) {
+    const was = find(c.phone), now = find(value);
+    // Only fills in what is empty or came from another known customer.
+    const fill = (field: "name" | "address") => (now && (!c[field] || c[field] === was?.[field]) ? now[field] : c[field]);
+    setC({ phone: value, name: fill("name"), address: fill("address") });
+  }
+  return (
+    <>
+      <label>Phone number<input name="phone" type="tel" list="customers" required maxLength={30} autoComplete="off" value={c.phone} onChange={(e) => phone(e.target.value)} />
+        {match && <small role="status">Returning customer, {match.orders} {match.orders === 1 ? "order" : "orders"} before</small>}</label>
+      <datalist id="customers">{known.map((k) => <option key={k.phone} value={k.phone}>{k.name}</option>)}</datalist>
+      <label>Name<input name="name" required minLength={2} maxLength={80} autoComplete="off" value={c.name} onChange={(e) => set({ name: e.target.value })} /></label>
+      <label>Address (optional)<input name="address" maxLength={300} autoComplete="off" value={c.address} onChange={(e) => set({ address: e.target.value })} /></label>
+    </>
+  );
+}
+
+export function PrintButton() {
+  return <button type="button" className="btn" onClick={() => print()}>Print or save as PDF</button>;
+}
+export function CopyButton({ text }: { text: string }) {
+  const [said, setSaid] = useState("");
+  return (
+    <>
+      <button type="button" className={css.soft} onClick={() => navigator.clipboard.writeText(text).then(() => setSaid("Copied. Paste it in Telegram or SMS."), () => setSaid("It could not be copied on this device."))}>Copy as a message</button>
+      <span role="status">{said}</span>
+    </>
+  );
+}
+
+type Draft = { key: number; from?: number; color?: string; sizeId: string; name: string; size: string; link: string; n: string; price: string };
 const draft = (key: number): Draft => ({ key, sizeId: "", name: "", size: "", link: "", n: "1", price: "" });
 
-/** The items of a new order, with the running total and what is left to pay. */
-export function OrderItems({ stock }: { stock: StockChoice[] }) {
-  const [rows, setRows] = useState([draft(0)]), next = useRef(1), [prepaid, setPrepaid] = useState("");
+type Saved = { lines: OrderLine[]; discount: number; delivery_fee: number; paid: number };
+/** The items of an order, with the running total and what is left to pay. saved = the order being changed. */
+export function OrderItems({ stock, saved }: { stock: StockChoice[]; saved?: Saved }) {
+  const [rows, setRows] = useState<Draft[]>(() => saved?.lines.map((l, i) => ({ key: i, from: i, color: l.color, sizeId: String(l.sizeId ?? ""), name: l.name, size: l.size ?? "", link: l.link ?? "", n: String(l.n), price: String(l.price) })) ?? [draft(0)]);
+  const next = useRef(rows.length), [prepaid, setPrepaid] = useState("");
+  const [discount, setDiscount] = useState(String(saved?.discount || "")), [delivery, setDelivery] = useState(String(saved?.delivery_fee || ""));
   const set = (key: number, part: Partial<Draft>) => setRows((all) => all.map((r) => (r.key === key ? { ...r, ...part } : r)));
-  const total = rows.reduce((a, r) => a + (Number(r.n) || 0) * (Number(r.price) || 0), 0);
+  const total = rows.reduce((a, r) => a + (Number(r.n) || 0) * (Number(r.price) || 0), 0) - (Number(discount) || 0) + (Number(delivery) || 0);
   return (
     <>
       <fieldset className={css.wide}>
         <legend>Items</legend>
-        <input type="hidden" name="lines" value={JSON.stringify(rows.map(({ key: _, sizeId, ...r }) => (sizeId ? { sizeId: Number(sizeId), n: r.n, price: r.price } : r)))} />
+        <input type="hidden" name="lines" value={JSON.stringify(rows.map(({ key: _, color: __, sizeId, ...r }) => (sizeId ? { from: r.from, sizeId: Number(sizeId), n: r.n, price: r.price } : r)))} />
         {rows.map((r, i) => (
           <div key={r.key} className={css.item} role="group" aria-label={`Item ${i + 1}`}>
             <label className={css.grow}>Where it comes from
@@ -137,7 +178,7 @@ export function OrderItems({ stock }: { stock: StockChoice[] }) {
                 {stock.length > 0 && <optgroup label="In my inventory">{stock.map((s) => <option key={s.sizeId} value={s.sizeId}>{s.name}, {s.size} ({s.qty} left)</option>)}</optgroup>}
               </select>
             </label>
-            {!r.sizeId && <label className={css.grow}>Item name<input required minLength={2} maxLength={120} value={r.name} onChange={(e) => set(r.key, { name: e.target.value })} /></label>}
+            {!r.sizeId && <label className={css.grow}>Item name{r.color && ` (${r.color})`}<input required minLength={2} maxLength={120} value={r.name} onChange={(e) => set(r.key, { name: e.target.value })} /></label>}
             {!r.sizeId && <label>Size<input maxLength={20} value={r.size} onChange={(e) => set(r.key, { size: e.target.value })} /></label>}
             <label>Pieces<input required type="number" min={1} step={1} inputMode="numeric" value={r.n} onChange={(e) => set(r.key, { n: e.target.value })} /></label>
             <label>Selling price each<input required type="number" min={0} step={1} inputMode="numeric" value={r.price} onChange={(e) => set(r.key, { price: e.target.value })} /></label>
@@ -148,12 +189,14 @@ export function OrderItems({ stock }: { stock: StockChoice[] }) {
         <button type="button" className={css.soft} onClick={() => setRows([...rows, draft(next.current++)])}>Add another item</button>
       </fieldset>
       <fieldset className={css.wide}>
-        <legend>Payment</legend>
+        <legend>{saved ? "Discount and delivery" : "Payment"}</legend>
         <div className={css.fields}>
-          <label>Paid in advance (Br)<input name="prepaid" type="number" min={0} step="0.01" inputMode="decimal" placeholder="0" value={prepaid} onChange={(e) => setPrepaid(e.target.value)} /></label>
-          <label>Paid with<select name="method">{PAY_METHODS.map((m) => <option key={m}>{m}</option>)}</select></label>
+          <label>Discount (Br)<input name="discount" type="number" min={0} step={1} inputMode="numeric" placeholder="0" value={discount} onChange={(e) => setDiscount(e.target.value)} /></label>
+          <label>Delivery fee (Br)<input name="delivery_fee" type="number" min={0} step={1} inputMode="numeric" placeholder="0" value={delivery} onChange={(e) => setDelivery(e.target.value)} /></label>
+          {!saved && <><label>Paid in advance (Br)<input name="prepaid" type="number" min={0} step="0.01" inputMode="decimal" placeholder="0" value={prepaid} onChange={(e) => setPrepaid(e.target.value)} /></label>
+          <label>Paid with<select name="method">{PAY_METHODS.map((m) => <option key={m}>{m}</option>)}</select></label></>}
         </div>
-        <p className={css.sum}><span>Total <b>{money(total)}</b></span><span>Left to pay <b>{money(total - (Number(prepaid) || 0))}</b></span></p>
+        <p className={css.sum}><span>Total <b>{money(total)}</b></span><span>Left to pay <b>{money(total - (saved?.paid ?? (Number(prepaid) || 0)))}</b></span></p>
       </fieldset>
     </>
   );

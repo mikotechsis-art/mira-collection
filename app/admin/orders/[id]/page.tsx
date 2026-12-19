@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
 import { dayOf, today } from "@/lib/dates";
 import { stockChoices } from "@/lib/inventory";
-import { getOrder, listPayments, sums } from "@/lib/orders";
+import { getOrder, listPayments, ordersBy, sums } from "@/lib/orders";
 import { money } from "@/lib/products";
 import { PAY_METHODS } from "@/lib/status";
-import { pay, removePayment, setCosts, setCustomer, takeFromStock } from "../../actions";
-import { ActionForm } from "../../client";
+import { pay, removePayment, setCosts, setCustomer, setGoods, takeFromStock } from "../../actions";
+import { ActionForm, OrderItems } from "../../client";
 import { Amounts, br, Shell, StatusButtons, when } from "../../shell";
 import css from "../../admin.module.css";
 
@@ -18,13 +19,15 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const { id } = await params;
   const o = /^\d{1,9}$/.test(id) ? await getOrder(Number(id)) : undefined;
   if (!o) notFound();
-  const [payments, stock] = await Promise.all([listPayments(o.id), stockChoices()]);
-  const s = sums(o), cancelled = o.status === "cancelled", bought = o.lines.some((l) => !l.sizeId);
+  const [payments, stock, mine, theirs] = await Promise.all([listPayments(o.id), stockChoices(), stockChoices(o.id), ordersBy(o.phone)]);
+  const s = sums(o), cancelled = o.status === "cancelled", bought = o.lines.some((l) => !l.sizeId) || o.item_cost !== null || o.shipping_cost !== null || o.tax_cost !== null;
+  const open = !cancelled && o.status !== "delivered", margin = o.total > 0;
 
   return (
-    <Shell page="Orders" title={`Order ${o.id}`}>
+    <Shell page="Orders" title={`Order ${o.id}`} button={<Link className={css.soft} href={`/admin/orders/${o.id}/receipt`}>Receipt</Link>}>
       <section className={css.card}>
-        <p>{o.name}, <a href={`tel:${o.phone.replace(/[^+\d]/g, "")}`}>{o.phone}</a>. Ordered {when(o.created_at)}{o.source === "website" && " on the website"}{o.delivered_at && `, delivered ${when(o.delivered_at)}`}.</p>
+        <p>{o.name}, <a href={`tel:${o.phone.replace(/[^+\d]/g, "")}`}>{o.phone}</a>. Ordered {when(o.created_at)}{o.source === "website" && " on the website"}{o.delivered_at && `, delivered ${when(o.delivered_at)}`}.{theirs > 1 && <> <Link href={`/admin?q=${encodeURIComponent(o.phone)}`}>See all {theirs} orders from this customer</Link></>}</p>
+        {o.note && <p className={css.warn}>{o.note}</p>}
         <StatusButtons id={o.id} status={o.status} />
       </section>
 
@@ -48,7 +51,16 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
               </li>
             ))}
           </ul>
-          <Amounts rows={[["Sold for", money(o.total), "total"]]} />
+          <Amounts rows={[...(o.discount ? [["Discount", money(-o.discount)] as [string, string]] : []), ...(o.delivery_fee ? [["Delivery fee", money(o.delivery_fee)] as [string, string]] : []), ["Sold for", money(o.total), "total"]]} />
+          {open ? (
+            <details className={css.more}><summary>Change items, prices or delivery</summary>
+              <ActionForm action={setGoods} className={css.form}>
+                <input type="hidden" name="id" value={o.id} />
+                <OrderItems key={JSON.stringify([o.lines, o.discount, o.delivery_fee])} stock={mine} saved={o} />
+                <button className="btn">Save items</button>
+              </ActionForm>
+            </details>
+          ) : <p className="note">To change the items, first set the status back to Arrived.</p>}
         </section>
 
         <section className={css.card}>
@@ -56,6 +68,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
           {cancelled
             ? <p>This order is cancelled, so it is not counted as a sale. Pieces from your inventory went back into stock. If something you bought for it has arrived, add it to your inventory with what you paid.</p>
             : <Amounts rows={[["Sold for", money(o.total)], ["Items", br(-s.item)], ["Shipping", br(-s.shipping)], ["Tax and customs", br(-s.tax)], ["Profit", s.missing ? "Fill in costs" : br(s.profit), "total"]]} />}
+          {!cancelled && !s.missing && margin && <p className="note">You keep {Math.round((s.profit / o.total) * 100)} Br of every 100 Br.</p>}
         </section>
 
         <section className={css.card}>

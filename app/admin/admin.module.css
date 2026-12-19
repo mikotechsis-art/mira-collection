@@ -22,6 +22,7 @@
 .none{padding:32px 0}
 .soft{min-height:48px;padding:0 18px;border:0;border-radius:99px;background:color-mix(in srgb,var(--dye) 12%,#fff);font-weight:600}
 .search{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:20px}
+.search select{min-height:48px;padding:0 12px;border:1.5px solid #2b061640;border-radius:12px;font:16px var(--font-instrument),sans-serif;background:#fff;color:inherit}
 .search input{margin:0;width:auto}
 .search input[type=search]{flex:0 1 320px}
 .search label{display:grid;gap:4px;font-weight:600}
@@ -105,7 +106,85 @@
 .scroll tbody th a img,.scroll tbody th a i{width:48px;height:58px;object-fit:cover;border-radius:8px;background:var(--tint);flex:none}
 .scroll small{display:block;font-size:13px;font-weight:400;white-space:normal}
 .scroll [data-low]{color:#a3002f}
+a.soft{display:inline-flex;align-items:center;text-decoration:none}
+.plain{line-height:44px}
+.row{display:flex;gap:10px 14px;flex-wrap:wrap;align-items:center}
+.order>.row{grid-column:1/-1}
+.who h2{display:flex;align-items:center;gap:10px;flex-wrap:wrap;max-width:none}
+.badge{display:inline-block;padding:3px 11px;border-radius:99px;font:600 14px/1.45 var(--font-instrument),sans-serif;background:#2b06160f;color:var(--ink)}
+.badge[data-status=pending]{background:var(--sun)}
+.badge[data-status=ordered]{background:#dfe7ff}
+.badge[data-status=arrived]{background:#e9defb}
+.badge[data-status=delivered]{background:#d5f0dd}
+.badge[data-status=low]{background:var(--sun);margin-left:8px}
+.todo{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:10px;margin:0 0 4px}
+.todo a{display:flex;align-items:center;gap:14px;padding:12px 16px;border-radius:16px;background:#fff;box-shadow:0 0 0 1px #2b061612;text-decoration:none;line-height:1.3}
+.todo a[aria-current]{box-shadow:0 0 0 2px var(--dye)}
+.todo b{font:800 28px/1 var(--display);font-stretch:85%;color:var(--dye)}
+.todo small{display:block;font-size:14px;font-weight:400}
+.more summary{line-height:44px;cursor:pointer;text-decoration:underline}
+.more form{margin-top:12px}
+.form label small{display:block;margin-top:4px;font-size:14px;font-weight:400}
+.acts{display:flex;gap:18px;justify-content:flex-end;align-items:center}
+.figure{display:block;font:800 30px/1.1 var(--display);font-stretch:85%}
+
+.tiles{list-style:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.tiles li{display:grid;gap:4px;align-content:start;background:#fff;border-radius:18px;padding:18px 20px;box-shadow:0 0 0 1px #2b061612}
+.tiles span{font-weight:600}
+.tiles b{font:800 clamp(22px,2.6vw,32px)/1.1 var(--display);font-stretch:85%}
+.tiles small{font-size:14px;line-height:1.35}
+.compare{margin:8px 0 16px}
+.shares{list-style:none;display:grid;gap:10px}
+.shares li{display:grid;grid-template-columns:minmax(90px,150px) minmax(0,1fr) auto;gap:14px;align-items:center}
+.shares>li>i{display:block;height:10px}
+.shares i i{display:block;height:100%;min-width:2px;border-radius:0 4px 4px 0;background:var(--dye)}
+.shares b{font-variant-numeric:tabular-nums}
+
+.charthead{display:flex;justify-content:space-between;align-items:center;gap:8px 20px;flex-wrap:wrap}
+.legend{list-style:none;display:flex;gap:18px}
+.legend li::before,.tip>span::before{content:"";display:inline-block;width:10px;height:10px;margin-right:7px;border-radius:3px;background:var(--series)}
+.card [data-series=sales]{--series:#b30f46}
+.card [data-series=profit]{--series:#1d49cf}
+.chart{position:relative;height:240px;margin:10px 0 0 44px;touch-action:pan-y}
+.tick{position:absolute;inset:auto 0 auto 0;height:0;border-top:1px solid #2b061612}
+.tick[data-zero]{border-color:#2b061655}
+.tick span{position:absolute;right:calc(100% + 8px);top:-.75em;font-size:13px;line-height:1.5;white-space:nowrap;font-variant-numeric:tabular-nums}
+.bars{position:absolute;inset:0;display:flex}
+.bars>div{flex:1;position:relative;border-radius:6px}
+.bars [data-on]{background:#2b06160d}
+.bars i{position:absolute;width:min(22px,calc(40% - 1px));background:var(--series);border-radius:4px 4px 0 0}
+.bars i[data-series=sales]{right:calc(50% + 1px)}
+.bars i[data-series=profit]{left:calc(50% + 1px)}
+.bars i[data-below]{border-radius:0 0 4px 4px}
+.axis{display:flex;margin-left:44px}
+.axis span{flex:1 1 0;width:0;font-size:13px;white-space:nowrap}
+.tip{position:absolute;z-index:1;top:0;left:calc(var(--at)*100% + 14px);display:grid;gap:3px;padding:10px 14px;border-radius:12px;background:#fff;box-shadow:0 0 0 1px #2b06161f,0 8px 24px #2b06161f;font-size:15px;white-space:nowrap;pointer-events:none}
+.tip[data-left]{left:auto;right:calc((1 - var(--at))*100% + 14px)}
+.srlive{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+
+.receipt{display:grid;gap:18px;max-width:440px;margin:20px 0;padding:28px;background:#fff;border-radius:18px;box-shadow:0 0 0 1px #2b061612;overflow-wrap:anywhere}
+.receipt .receipthead{position:static;display:grid;gap:2px;justify-items:start;padding:0 0 14px;border-bottom:2px solid var(--dye)}
+.receipthead b{font:800 26px/1.1 var(--display);color:var(--dye)}
+@media print{
+  .bar,.noprint,.top button,.top a,.top .tabs{display:none!important}
+  .page{padding:0;max-width:none}
+  .card,.receipt,.scroll,.tiles li{box-shadow:none;border:1px solid #ccc;break-inside:avoid}
+  .scroll{overflow:visible;break-inside:auto}
+  .scroll th,.scroll td{padding:5px 8px;font-size:12px}
+  .page:has(.receipt) .top{display:none}
+  .bars i,.legend li::before,.shares i i{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+}
 @media(max-width:760px){
+  .bar>b{order:-2}.links{order:-1;margin-left:auto!important;gap:16px;font-size:15px}
+  .main{flex:1 0 100%;justify-content:space-between;flex-wrap:nowrap;gap:4px}
+  .main a{padding:0 clamp(4px,2.4vw,12px);font-size:15px}
+  .tabs{flex-wrap:nowrap;overflow-x:auto;margin-inline:-16px;padding:2px 16px;scrollbar-width:none}
+  .tabs a{flex:none}
+  .search input[type=search]{flex:1 1 160px}
+  .search label{flex:1 1 130px}.search label input{width:100%}
+  .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.tiles li{padding:14px 16px}
+  .todo{grid-template-columns:repeat(2,minmax(0,1fr))}.todo a{gap:10px;padding:10px 12px;align-items:start;font-size:15px}
+  .shares li{grid-template-columns:minmax(0,1fr) auto}.shares>li>i{grid-column:1/-1;grid-row:2}
   .two,.order,.form{grid-template-columns:minmax(0,1fr)}
   .card,.order,.form>.contents>fieldset{padding:16px}
   .links{margin-left:0}

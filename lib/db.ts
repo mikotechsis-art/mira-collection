@@ -78,6 +78,9 @@ create table if not exists stock_moves (
 create index if not exists stock_moves_size on stock_moves (size_id);
 create index if not exists stock_moves_order on stock_moves (order_id);
 alter table items add column if not exists visible boolean not null default false;
+alter table items add column if not exists low_at integer not null default 2;
+alter table orders add column if not exists discount integer not null default 0;
+alter table orders add column if not exists delivery_fee integer not null default 0;
 create table if not exists settings (
   key text primary key,
   value text not null
@@ -85,10 +88,11 @@ create table if not exists settings (
 create table if not exists expenses (
   id integer generated always as identity primary key,
   day date not null,
-  kind text not null check (kind in ('tax', 'shipping', 'other')),
+  kind text not null,
   amount numeric(12,2) not null check (amount > 0),
   note text not null default ''
-);`;
+);
+alter table expenses drop constraint if exists expenses_kind_check;`;
 
 async function connect(): Promise<Db> {
   const url = process.env.DATABASE_URL;
@@ -126,8 +130,18 @@ async function connect(): Promise<Db> {
 }
 
 // Kept on globalThis so hot reload does not open the same files twice.
-const store = globalThis as typeof globalThis & { shopDb?: Promise<Db> };
-const open = () => (store.shopDb ??= connect().catch((e) => { store.shopDb = undefined; throw e; }));
+const store = globalThis as typeof globalThis & { shopDb?: Promise<Db>; shopSchema?: string };
+function open() {
+  // While developing, a changed SCHEMA is added to the database that is already open.
+  if (store.shopDb && store.shopSchema !== SCHEMA) {
+    store.shopDb = store.shopDb.then(async (db) => {
+      await db.transaction(async (q) => { for (const part of SCHEMA.split(";\n")) await q(part); });
+      return db;
+    });
+  } else store.shopDb ??= connect();
+  store.shopSchema = SCHEMA;
+  return store.shopDb = store.shopDb.catch((e) => { store.shopDb = undefined; throw e; });
+}
 
 export async function query<T extends Row>(sql: string, params?: unknown[]): Promise<T[]> {
   return (await open()).query<T>(sql, params);

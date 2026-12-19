@@ -2,7 +2,7 @@ import { today } from "@/lib/dates";
 import { PhotoInput, SizeRows } from "../client";
 import css from "../admin.module.css";
 
-type Details = { name: string; category: string; link: string; price: number; photo: number | null };
+type Details = { name: string; category: string; link: string; price: number; photo: number | null; low_at: number };
 export function DetailFields({ item }: { item?: Details }) {
   return (
     <>
@@ -11,6 +11,7 @@ export function DetailFields({ item }: { item?: Details }) {
       <label>Category (optional)<input name="category" maxLength={60} placeholder="Dresses, shoes, bags" defaultValue={item?.category} /></label>
       <label>Selling price (Br)<input name="price" type="number" min={0} step={1} inputMode="numeric" required defaultValue={item?.price} /></label>
       <label>Shein link (optional)<input name="link" type="url" maxLength={1000} placeholder="https://" defaultValue={item?.link} /></label>
+      <label>Warn me when this many are left<input name="low_at" type="number" min={0} step={1} inputMode="numeric" defaultValue={item?.low_at ?? 2} /></label>
     </>
   );
 }

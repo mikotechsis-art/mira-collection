@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { dayOf, showDay } from "@/lib/dates";
-import { money, SHOP } from "@/lib/products";
+import { br, SHOP } from "@/lib/products";
 import { LABEL, STATUSES, type Status } from "@/lib/status";
 import { logout, setSamples, setStatus, setVisible } from "./actions";
 import { ActionForm } from "./client";
@@ -9,7 +9,7 @@ import css from "./admin.module.css";
 
 const PAGES = { Orders: "/admin", Inventory: "/admin/inventory", Expenses: "/admin/expenses", Reports: "/admin/reports" };
 
-export const br = (n: number) => money(Math.round(n) || 0);
+export { br };
 export const when = (d: Date | string) => showDay(dayOf(new Date(d)));
 
 /** The frame around every admin page. Each page checks the sign-in itself. */
@@ -29,9 +29,23 @@ export function Shell({ page, title, button, children }: { page: keyof typeof PA
   );
 }
 
+export const Badge = ({ status }: { status: Status }) => <span className={css.badge} data-status={status}>{LABEL[status]}</span>;
+
+const NEXT: Partial<Record<Status, [Status, string]>> = { pending: ["ordered", "Mark as ordered"], ordered: ["arrived", "Mark as arrived"], arrived: ["delivered", "Mark as delivered"] };
+/** One button for the usual next step. All the others are on the order's own page. */
+export function NextStep({ id, status }: { id: number; status: Status }) {
+  const next = NEXT[status];
+  return next && (
+    <ActionForm action={setStatus}>
+      <input type="hidden" name="id" value={id} />
+      <button className={css.soft} name="status" value={next[0]}>{next[1]}</button>
+    </ActionForm>
+  );
+}
+
 export function StatusButtons({ id, status }: { id: number; status: Status }) {
   return (
-    <ActionForm action={setStatus} className={css.status}>
+    <ActionForm action={setStatus} className={css.status} ask={status === "cancelled" ? undefined : { cancelled: "Cancel this order? Pieces from your inventory go back into stock." }}>
       <input type="hidden" name="id" value={id} />
       {STATUSES.map((s) => <button key={s} name="status" value={s} aria-pressed={s === status}>{LABEL[s]}</button>)}
     </ActionForm>

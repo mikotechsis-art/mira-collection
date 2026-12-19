@@ -1,43 +1,43 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
-import { addDays, daysBetween, isDay, showDay, showMonth, startOf, today, type Unit } from "@/lib/dates";
+import { before, daysBetween, showDay, showMonth, type Unit } from "@/lib/dates";
 import { owedNow, profit, report, taxPaid, unitFor, type Period } from "@/lib/reports";
+import { EXPENSE_KINDS } from "@/lib/status";
+import { PrintButton } from "../client";
+import { DateRange, readRange, type Search } from "../range";
 import { Amounts, br, Shell } from "../shell";
+import { SalesChart } from "./chart";
 import css from "../admin.module.css";
 
 export const metadata: Metadata = { title: "Reports" };
 const UNITS: Record<Unit, string> = { day: "By day", week: "By week", month: "By month" };
 
-export default async function Reports({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+export default async function Reports({ searchParams }: { searchParams: Search }) {
   await requireAdmin();
-  const now = today(), asked = await searchParams, month = startOf(now, "month"), lastMonth = startOf(addDays(month, -1), "month");
-  let from = isDay(asked.from) ? asked.from : month, to = isDay(asked.to) ? asked.to : now;
-  if (from > to) [from, to] = [to, from];
-  if (daysBetween(from, to) > 3660) from = addDays(to, -3660);
+  const asked = await searchParams, { from, to } = readRange(asked), [wasFrom, wasTo] = before(from, to);
   const long = daysBetween(from, to) > 370; // keeps the table readable
   const unit = (Object.keys(UNITS) as Unit[]).find((u) => u === asked.by && !(long && u === "day")) ?? unitFor(from, to);
-  const [{ total: t, periods, top }, owed] = await Promise.all([report(from, to, unit), owedNow()]);
+  const [{ total: t, periods, top, kinds, methods }, { total: was }, owed] = await Promise.all([report(from, to, unit), report(wasFrom, wasTo, "month"), owedNow()]);
 
-  const ranges: [string, string, string][] = [
-    ["Today", now, now], ["This week", startOf(now, "week"), now], ["This month", month, now],
-    ["Last month", lastMonth, addDays(month, -1)], ["This year", `${now.slice(0, 4)}-01-01`, now],
+  const tiles: [string, number, number, ((n: number) => string)?, string?][] = [
+    ["Sales", t.sales, was.sales], ["Profit", profit(t), profit(was), br, t.sales > 0 ? `${Math.round((profit(t) / t.sales) * 100)}% of sales` : ""],
+    ["Orders delivered", t.orders, was.orders, String, t.orders ? `${br(t.sales / t.orders)} on average` : ""], ["Tax paid", taxPaid(t), taxPaid(was)],
   ];
   const url = (f: string, u: string, by?: Unit) => `/admin/reports?from=${f}&to=${u}${by ? `&by=${by}` : ""}`;
   const name = (p: Period) => unit === "month" ? showMonth(p.from) : p.from === p.to ? showDay(p.from) : `${showDay(p.from)} to ${showDay(p.to)}`;
 
   return (
-    <Shell page="Reports" title="Reports">
-      <nav className={css.tabs} aria-label="Dates">
-        {ranges.map(([label, f, u]) => <Link key={label} href={url(f, u)} aria-current={f === from && u === to ? "page" : undefined}>{label}</Link>)}
-      </nav>
-      <form className={css.search} key={from + to}>
-        <label>From<input type="date" name="from" defaultValue={from} max={now} required /></label>
-        <label>To<input type="date" name="to" defaultValue={to} max={now} required /></label>
-        <button className={css.soft}>Show these dates</button>
-      </form>
+    <Shell page="Reports" title="Reports" button={<div className={css.row}><a className={css.soft} href={`/admin/export/report?from=${from}&to=${to}`} download>Download for Excel</a><PrintButton /></div>}>
+      <DateRange path="/admin/reports" from={from} to={to} />
       <h2 className={css.heading}>{from === to ? showDay(from) : `${showDay(from)} to ${showDay(to)}`}</h2>
-      {t.missing > 0 && <p className={css.warn}>{t.missing === 1 ? "1 delivered order has" : `${t.missing} delivered orders have`} no Shein cost filled in, so the real profit is lower than shown. <Link href="/admin?show=delivered">See delivered orders</Link></p>}
+      {t.missing > 0 && <p className={css.warn}>{t.missing === 1 ? "1 delivered order has" : `${t.missing} delivered orders have`} no Shein cost filled in, so the real profit is lower than shown. <Link href="/admin?show=costs">See orders with missing costs</Link></p>}
+
+      <ul className={css.tiles}>
+        {tiles.map(([label, n, old, show = br, extra]) => <li key={label}><span>{label}</span><b>{show(n)}</b>{extra && <small>{extra}</small>}<small>{old > 0 && n !== old ? `${n > old ? "▲" : "▼"} ${Math.round(Math.abs(n / old - 1) * 100)}% ${n > old ? "more" : "less"} than ${show(old)} before` : `${show(old)} before`}</small></li>)}
+      </ul>
+      <p className={`note ${css.compare}`}>Before means {wasFrom === wasTo ? showDay(wasFrom) : `${showDay(wasFrom)} to ${showDay(wasTo)}`}.</p>
+      {periods.length > 1 && periods.some((p) => p.sales || profit(p)) && <SalesChart bars={periods.map((p) => ({ name: name(p), short: unit === "month" ? showMonth(p.from).replace(/^(...)\S* /, "$1 ") : showDay(p.from).slice(0, -5), sales: p.sales, profit: profit(p) }))} />}
 
       <div className={css.two}>
         <section className={css.card}>
@@ -57,8 +57,14 @@ export default async function Reports({ searchParams }: { searchParams: Promise<
         </section>
         <section className={css.card}>
           <h2>Customer money</h2>
-          <Amounts rows={[["Received in these dates", br(t.received)], ["Customers owe me today", br(owed.owed)], ["I must give back today", br(owed.refunds)]]} />
+          <Amounts rows={[["Received in these dates", br(t.received), "total"], ...methods.map((m): [string, string] => [`By ${m.method}`, br(m.amount)]), ["Customers owe me today", br(owed.owed)], ["I must give back today", br(owed.refunds)]]} />
         </section>
+        {kinds.length > 0 && (
+          <section className={css.card}>
+            <h2>Other expenses</h2>
+            <Amounts rows={[...kinds.map((k): [string, string] => [EXPENSE_KINDS[k.kind], br(k.amount)]), ["All other expenses", br(t.expenses), "total"]]} />
+          </section>
+        )}
       </div>
 
       <div className={css.top}>

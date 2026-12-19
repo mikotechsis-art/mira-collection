@@ -5,8 +5,8 @@ import { z } from "zod";
 import { isAdmin, signIn, signOut } from "@/lib/auth";
 import { UserError } from "@/lib/db";
 import { addItem, archiveItem, correctStock, editItem, receiveStock, undoMove } from "@/lib/inventory";
-import { addPayment, createShopOrder, deletePayment, fillFromStock, saveCosts, saveCustomer, updateStatus } from "@/lib/orders";
-import { addExpense, deleteExpense } from "@/lib/reports";
+import { addPayment, createShopOrder, deletePayment, editGoods, fillFromStock, saveCosts, saveCustomer, updateStatus } from "@/lib/orders";
+import { addExpense, deleteExpense, editExpense } from "@/lib/reports";
 import { showItem, showSamples } from "@/lib/shop";
 import { STATUSES } from "@/lib/status";
 import type { Result } from "./client";
@@ -52,6 +52,7 @@ export async function newOrder(form: FormData) {
   redirect(`/admin/orders/${made}`);
 }
 export const setStatus = async (form: FormData) => change(() => updateStatus(id(form), z.enum(STATUSES).parse(form.get("status"))), "");
+export const setGoods = async (form: FormData) => change(() => editGoods(id(form), fields(form, "lines")));
 export const setCosts = async (form: FormData) => change(() => saveCosts(id(form), fields(form)));
 export const setCustomer = async (form: FormData) => change(() => saveCustomer(id(form), fields(form)));
 export const pay = async (form: FormData) => change(() => addPayment(id(form), fields(form)));
@@ -73,4 +74,5 @@ export const setSamples = async (form: FormData) => change(() => showSamples(for
 export const setArchived = async (form: FormData) => change(() => archiveItem(id(form), form.get("archived") === "yes"), "");
 
 export const newExpense = async (form: FormData) => change(() => addExpense(fields(form)));
+export const setExpense = async (form: FormData) => change(() => editExpense(id(form), fields(form)));
 export const removeExpense = async (form: FormData) => change(() => deleteExpense(id(form)), "");

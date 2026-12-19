@@ -16,10 +16,11 @@ Everything saved on this computer is in the `.data` folder. Copy that folder som
 
 ## Run the business
 
-- **Orders**: customer, phone, items, prepayment, and what was paid to Shein, for shipping and for tax. Status: pending, ordered, arrived, delivered or cancelled.
-- **Inventory**: photo, sizes, cost, shipping and tax per piece, selling price. Pieces leave stock when they are put on an order, and come back if it is cancelled.
-- **Expenses**: tax and other costs that belong to no single order or item.
-- **Reports**: sales, profit, tax and stock for any dates. A sale counts on the day it is delivered.
+- **Orders**: customer, phone, items, prepayment, discount, delivery fee, and what was paid to Shein, for shipping and for tax. A known phone number fills in the customer. Each order has a receipt to print or send, and its items can be changed until it is delivered. The boxes at the top show what still needs doing. Status: pending, ordered, arrived, delivered or cancelled.
+- **Inventory**: photo, sizes, cost, shipping and tax per piece, selling price. Pieces leave stock when they are put on an order, and come back if it is cancelled. Each item has its own number for the low stock warning.
+- **Expenses**: tax and other costs that belong to no single order or item, with totals by type.
+- **Reports**: sales, profit, tax and stock for any dates. A sale counts on the day it is delivered. Each report is compared with the same time before.
+- **Download for Excel**: on every page above, as a CSV file.
 
 All amounts are in Br. New inventory items are hidden. Use the switch in the inventory to show them in the shop, and the switch at the bottom of that page to hide the sample products from `lib/products.ts`.
 

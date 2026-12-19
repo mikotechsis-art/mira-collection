@@ -19,6 +19,22 @@ export function startOf(day: string, unit: Unit) {
   return unit === "week" ? addDays(day, -((utc(day).getUTCDay() + 6) % 7)) : day;
 }
 
+/** The dates to compare with: the same days of the week, month or year before, or else the days just before. */
+export function before(from: string, to: string): [string, string] {
+  const n = daysBetween(from, to) + 1;
+  if (from === startOf(from, "month") && n > 1) {
+    const at = (d: string) => Number(d.slice(0, 4)) * 12 + Number(d.slice(5, 7)) - 1, back = at(to) - at(from) + 1;
+    const move = (d: string) => {
+      const m = at(d) - back, first = `${Math.floor(m / 12)}-${String((m % 12) + 1).padStart(2, "0")}-01`, last = addDays(startOf(addDays(first, 32), "month"), -1);
+      const same = first.slice(0, 8) + d.slice(8);
+      return addDays(d, 1) === startOf(addDays(d, 1), "month") || same > last ? last : same;
+    };
+    return [startOf(move(from), "month"), move(to)];
+  }
+  const back = n <= 7 && from === startOf(from, "week") && n > 1 ? 7 : n;
+  return [addDays(from, -back), addDays(to, -back)];
+}
+
 const long = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
 const month = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", month: "long", year: "numeric" });
 export const showDay = (day: string) => long.format(utc(day));

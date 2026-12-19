@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { query, transaction, UserError, type Query } from "./db";
-import { atDay, link, optionalCost, pastDay, price, returnStock, takeStock } from "./inventory";
+import { atDay, link, optionalCost, pastDay, price, returnStock, takeStock, whole } from "./inventory";
 import { byId, money, SHOP } from "./products";
 import { itemIdOf, samplesShown } from "./shop";
 import { PAY_METHODS, STATUSES, type Status } from "./status";
@@ -11,7 +11,7 @@ export type OrderLine = { id?: string; name: string; color?: string; size?: stri
 export type Order = {
   id: number; created_at: Date; delivered_at: Date | null; source: "website" | "shop";
   name: string; phone: string; address: string; note: string;
-  lines: OrderLine[]; total: number; status: Status; paid: number;
+  lines: OrderLine[]; discount: number; delivery_fee: number; total: number; status: Status; paid: number;
   item_cost: number | null; shipping_cost: number | null; tax_cost: number | null; // paid for this order
   stock_cost: number; stock_shipping: number; stock_tax: number; // came with the pieces taken from stock
 };
@@ -87,10 +87,10 @@ const Customer = z.object({
 const Costs = z.object({ item_cost: optionalCost, shipping_cost: optionalCost, tax_cost: optionalCost });
 const paidAmount = z.preprocess((v) => (v === "" || v == null ? 0 : v), z.coerce.number("Enter the amount paid.").min(0, "Amounts cannot be below 0.").max(10_000_000, "That amount is too large.")).transform((v) => Math.round(v * 100) / 100);
 const method = z.enum(PAY_METHODS, "Choose how it was paid.");
-const NewOrder = z.object({
-  ...Customer.shape, ...Costs.shape,
-  key: z.uuid(), day: pastDay, prepaid: paidAmount, method,
+const Goods = z.object({
+  discount: whole, delivery_fee: whole,
   lines: z.array(z.object({
+    from: z.number().int().min(0).optional(), // its place in the saved order, when changing one
     sizeId: z.number().int().positive().optional(),
     name: z.string().trim().max(120, "That item name is too long.").default(""),
     size: z.string().trim().max(20, "That size name is too long.").default(""),
@@ -98,28 +98,39 @@ const NewOrder = z.object({
     n: z.coerce.number("Enter how many pieces.").int("Enter whole pieces.").min(1, "Each item needs at least 1 piece.").max(500, "That is too many pieces."),
   })).min(1, "Add at least one item.").max(40),
 });
+const NewOrder = z.object({ ...Customer.shape, ...Costs.shape, ...Goods.shape, key: z.uuid(), day: pastDay, prepaid: paidAmount, method });
+
+/** Looks up names and adds up the total. old = the lines saved before, when an order is changed. */
+async function readGoods(q: Query, g: z.infer<typeof Goods>, old: OrderLine[] = []) {
+  const lines: OrderLine[] = [];
+  for (const l of g.lines) {
+    const was = l.from === undefined ? undefined : old[l.from];
+    if (l.sizeId) {
+      if (was?.sizeId === l.sizeId) { lines.push({ ...was, n: l.n, price: l.price }); continue; }
+      const s = (await q<{ name: string; size: string }>("select i.name, s.size from item_sizes s join items i on i.id = s.item_id where s.id = $1", [l.sizeId])).at(0);
+      if (!s) throw new UserError("That stock item no longer exists.");
+      lines.push({ ...s, n: l.n, price: l.price, sizeId: l.sizeId });
+    } else {
+      if (l.name.length < 2) throw new UserError("Enter a name for every item.");
+      const web = was && !was.sizeId && was.name === l.name ? { id: was.id, color: was.color } : {};
+      lines.push({ ...web, name: l.name, size: l.size || undefined, link: l.link || undefined, n: l.n, price: l.price });
+    }
+  }
+  const items = lines.reduce((a, l) => a + l.n * l.price, 0), total = items - g.discount + g.delivery_fee;
+  if (g.discount > items) throw new UserError(`The discount is more than the items, which come to ${money(items)}.`);
+  if (total > 2e9) throw new UserError("That total is too large.");
+  return { lines, total };
+}
 
 export async function createShopOrder(raw: unknown): Promise<number> {
   const o = NewOrder.parse(raw);
   return transaction(async (q) => {
-    const lines: OrderLine[] = [];
-    for (const l of o.lines) {
-      if (l.sizeId) {
-        const s = (await q<{ name: string; size: string }>("select i.name, s.size from item_sizes s join items i on i.id = s.item_id where s.id = $1", [l.sizeId])).at(0);
-        if (!s) throw new UserError("That stock item no longer exists.");
-        lines.push({ ...s, n: l.n, price: l.price, sizeId: l.sizeId });
-      } else {
-        if (l.name.length < 2) throw new UserError("Enter a name for every item.");
-        lines.push({ name: l.name, size: l.size || undefined, link: l.link || undefined, n: l.n, price: l.price });
-      }
-    }
-    const total = lines.reduce((a, l) => a + l.n * l.price, 0);
-    if (total > 2e9) throw new UserError("That total is too large.");
+    const { lines, total } = await readGoods(q, o);
     if (o.prepaid > total) throw new UserError(`The prepayment is more than the order total of ${money(total)}.`);
     const row = (await q<{ id: number }>(
-      `insert into orders (request_key, created_at, source, name, phone, address, note, lines, total, item_cost, shipping_cost, tax_cost)
-       values ($1, ${atDay("$2")}, 'shop', $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11) on conflict (request_key) do nothing returning id`,
-      [o.key, o.day, o.name, o.phone, o.address, o.note, JSON.stringify(lines), total, o.item_cost, o.shipping_cost, o.tax_cost])).at(0);
+      `insert into orders (request_key, created_at, source, name, phone, address, note, lines, total, item_cost, shipping_cost, tax_cost, discount, delivery_fee)
+       values ($1, ${atDay("$2")}, 'shop', $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11, $12, $13) on conflict (request_key) do nothing returning id`,
+      [o.key, o.day, o.name, o.phone, o.address, o.note, JSON.stringify(lines), total, o.item_cost, o.shipping_cost, o.tax_cost, o.discount, o.delivery_fee])).at(0);
     if (!row) return (await q<{ id: number }>("select id from orders where request_key = $1", [o.key]))[0].id; // the form was sent twice
     await takeStock(q, row.id, fromStock(lines));
     if (o.prepaid) await q(`insert into payments (order_id, at, amount, method) values ($1, ${atDay("$2")}, $3, $4)`, [row.id, o.day, o.prepaid, o.method]);
@@ -127,15 +138,44 @@ export async function createShopOrder(raw: unknown): Promise<number> {
   });
 }
 
-const ORDERS = `select o.id, o.created_at, o.delivered_at, o.source, o.name, o.phone, o.address, o.note, o.lines, o.total, o.status,
+const ORDERS = `select o.id, o.created_at, o.delivered_at, o.source, o.name, o.phone, o.address, o.note, o.lines, o.discount, o.delivery_fee, o.total, o.status,
     o.item_cost::float8 as item_cost, o.shipping_cost::float8 as shipping_cost, o.tax_cost::float8 as tax_cost, st.stock_cost, st.stock_shipping, st.stock_tax,
     (select coalesce(sum(amount), 0)::float8 from payments where order_id = o.id) as paid
   from orders o cross join lateral (
     select coalesce(-sum(qty * unit_cost), 0)::float8 as stock_cost, coalesce(-sum(qty * unit_shipping), 0)::float8 as stock_shipping, coalesce(-sum(qty * unit_tax), 0)::float8 as stock_tax
     from stock_moves where order_id = o.id) st`;
 
-export const listOrders = (status?: Status, search = "") =>
-  query<Order>(`${ORDERS} where ($1::text is null or o.status = $1) and ($2 = '' or strpos(lower(o.name || ' ' || o.phone || ' ' || o.id), lower($2)) > 0) order by o.id desc limit 200`, [status ?? null, search]);
+/** Orders that need something done. Costs only matter once the item is bought. */
+const TODO = {
+  due: "o.status <> 'cancelled' and o.total > o.paid",
+  costs: "o.status in ('ordered', 'arrived', 'delivered') and o.item_cost is null and exists (select 1 from jsonb_array_elements(o.lines) l where l->>'sizeId' is null)",
+  refund: "o.status = 'cancelled' and o.paid > 0",
+};
+export type Todo = keyof typeof TODO;
+export const isTodo = (v: unknown): v is Todo => typeof v === "string" && Object.hasOwn(TODO, v);
+
+/** The last 9 digits, so 0911 22 33 44 and +251911223344 are the same customer. */
+export const samePhone = (p: string) => p.replace(/\D/g, "").slice(-9);
+const DIGITS = "right(regexp_replace(o.phone, '\\D', '', 'g'), 9)";
+
+/** limit = null gives all of them. */
+export function listOrders(show?: Status | Todo, search = "", limit: number | null = 200) {
+  const digits = /^[+\d\s()-]+$/.test(search) && samePhone(search).length === 9 ? samePhone(search) : null;
+  return query<Order>(`select * from (${ORDERS}) o where ${isTodo(show) ? TODO[show] : "($1::text is null or o.status = $1)"} and ($2 = '' or ${DIGITS} = $3 or strpos(lower(o.name || ' ' || o.phone || ' ' || o.id), lower($2)) > 0) and ($1::text is null or true)
+    order by o.id desc limit $4`, [show ?? null, search, digits, limit]);
+}
+
+export async function todoCounts() {
+  const [r] = await query<Record<Todo, number> & { owed: number }>(`select ${Object.entries(TODO).map(([k, sql]) => `(count(*) filter (where ${sql}))::int as ${k}`).join(", ")},
+    coalesce(sum(o.total - o.paid) filter (where ${TODO.due}), 0)::float8 as owed from (${ORDERS}) o`);
+  return r;
+}
+
+export type Customer = { name: string; phone: string; address: string; orders: number };
+/** Earlier customers with their latest details, to fill in a new order. */
+export const knownCustomers = () =>
+  query<Customer>(`select distinct on (d) name, phone, address, (count(*) over (partition by d))::int as orders from (select o.*, ${DIGITS} as d from orders o where o.status <> 'cancelled') o order by d, id desc limit 2000`);
+export const ordersBy = async (phone: string) => (await query<{ n: number }>(`select count(*)::int as n from orders o where ${DIGITS} = $1`, [samePhone(phone)]))[0].n;
 export const getOrder = async (id: number) => (await query<Order>(`${ORDERS} where o.id = $1`, [id])).at(0);
 
 export async function countOrders() {
@@ -165,6 +205,30 @@ export async function updateStatus(id: number, status: Status) {
         delivered_at = case when $2 = 'delivered' then now() end where id = $1`, [id, status]);
     if (status === "cancelled") await returnStock(q, id);
     if (o.status === "cancelled") await takeStock(q, id, fromStock(o.lines));
+  });
+}
+
+/** Changes what is on an order. Its stock goes back first, then the new pieces are taken. */
+export async function editGoods(id: number, raw: unknown) {
+  const g = Goods.parse(raw);
+  await transaction(async (q) => {
+    const o = await lock(q, id);
+    if (o.status === "delivered" || o.status === "cancelled") throw new UserError(`This order is ${o.status}. Change its status to Arrived first, then change the items.`);
+    const { lines, total } = await readGoods(q, g, o.lines);
+    const [{ paid }] = await q<{ paid: number }>("select coalesce(sum(amount), 0)::float8 as paid from payments where order_id = $1", [id]);
+    if (total < paid) throw new UserError(`The customer has already paid ${money(paid)}. Give the extra money back first.`);
+    const held = (all: OrderLine[]) => {
+      const sum = new Map<number, number>();
+      for (const s of fromStock(all)) sum.set(s.sizeId, (sum.get(s.sizeId) ?? 0) + s.n);
+      return [...sum].sort((a, b) => a[0] - b[0]);
+    };
+    if (JSON.stringify(held(o.lines)) !== JSON.stringify(held(lines))) {
+      // All sizes are locked in one go, in the same order as everywhere else.
+      await q("select id from item_sizes where id = any($1::int[]) order by id for update", [[...held(o.lines), ...held(lines)].map((s) => s[0])]);
+      await returnStock(q, id);
+      await takeStock(q, id, fromStock(lines));
+    }
+    await q("update orders set lines = $2::jsonb, discount = $3, delivery_fee = $4, total = $5 where id = $1", [id, JSON.stringify(lines), g.discount, g.delivery_fee, total]);
   });
 }
 

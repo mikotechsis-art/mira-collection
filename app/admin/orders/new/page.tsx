@@ -3,8 +3,9 @@ import type { Metadata } from "next";
 import { requireAdmin } from "@/lib/auth";
 import { today } from "@/lib/dates";
 import { stockChoices } from "@/lib/inventory";
+import { knownCustomers } from "@/lib/orders";
 import { newOrder } from "../../actions";
-import { ActionForm, OrderItems } from "../../client";
+import { ActionForm, CustomerFields, OrderItems } from "../../client";
 import { Shell } from "../../shell";
 import css from "../../admin.module.css";
 
@@ -12,7 +13,7 @@ export const metadata: Metadata = { title: "New order" };
 
 export default async function NewOrder() {
   await requireAdmin();
-  const stock = await stockChoices();
+  const [stock, known] = await Promise.all([stockChoices(), knownCustomers()]);
   return (
     <Shell page="Orders" title="New order">
       <ActionForm action={newOrder} className={css.form}>
@@ -20,9 +21,7 @@ export default async function NewOrder() {
         <fieldset className={css.wide}>
           <legend>Customer</legend>
           <div className={css.fields}>
-            <label>Name<input name="name" required minLength={2} maxLength={80} autoComplete="off" /></label>
-            <label>Phone number<input name="phone" type="tel" required maxLength={30} autoComplete="off" /></label>
-            <label>Address (optional)<input name="address" maxLength={300} autoComplete="off" /></label>
+            <CustomerFields known={known} />
             <label>Order date<input name="day" type="date" required defaultValue={today()} max={today()} /></label>
           </div>
         </fieldset>

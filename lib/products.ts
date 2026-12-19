@@ -53,4 +53,6 @@ export const LOOK: LookPiece[] = [
 ];
 
 export const byId = (id: string) => PRODUCTS.find((p) => p.id === id);
+/** Whole Br, rounded the same way above and below 0. */
+export const br = (n: number) => money(Math.sign(n) * Math.round(Math.abs(n)) || 0);
 export const money = (n: number) => `${n.toLocaleString("en-US")} ${SHOP.currency}`;
