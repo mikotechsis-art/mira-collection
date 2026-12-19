@@ -4,7 +4,7 @@ import { dayOf, showDay } from "@/lib/dates";
 import { br, SHOP } from "@/lib/products";
 import { LABEL, NEXT, STATUSES, type Status } from "@/lib/status";
 import { setSamples, setStatus, setVisible } from "./actions";
-import { ActionForm, LogoutForm } from "./client";
+import { ActionForm, ConnectBot, LogoutForm } from "./client";
 import css from "./admin.module.css";
 
 const PAGES = { Orders: "/admin", Inventory: "/admin/inventory", Expenses: "/admin/expenses", Reports: "/admin/reports" };
@@ -29,6 +29,7 @@ export function Shell({ page, title, button, children }: { page?: keyof typeof P
         </nav>
         <div className={css.links}><Link href="/">View shop</Link><LogoutForm /></div>
       </div>
+      <ConnectBot />
       <div className={css.top}><h1>{title}</h1>{button}</div>
       {children}
       {page && <p className={`${css.foot} ${css.noprint}`}><Link href="/admin/telegram">Telegram accounts</Link></p>}

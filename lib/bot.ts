@@ -212,7 +212,7 @@ const send = (chat: number, v: View) => call("sendMessage", { chat_id: chat, tex
 const COMMANDS: Record<string, (person: number) => Promise<View> | View> = {
   start: menu, menu, help: menu, today: () => reportPage("today"), report: () => reportPage("month"), orders: () => ordersPage(undefined, 0), unpaid: () => ordersPage("due", 0), stock: () => stockPage("", 0), expenses: () => expensesPage("month"), excel: files,
 };
-const stranger = (): View => ({ text: `This bot is only for the owner of ${safe(SHOP.name)}.\n\nIf that is you, open the admin and type the admin password once. Then come back and press /start.`, rows: [app("Open the admin")] });
+const stranger = (): View => ({ text: `This bot is only for the owner of ${safe(SHOP.name)}.\n\nIf that is you, open the admin. Type the admin password, or tap “Connect my account” if it asks. Then come back and press /start.`, rows: [app("Open the admin")] });
 
 /** The page for a button, or null when the button has its own answer. */
 async function press(data: string, person: number, chat: number): Promise<{ view?: View; note?: string }> {

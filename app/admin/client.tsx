@@ -5,7 +5,7 @@ import type { StockChoice } from "@/lib/inventory";
 import type { Customer, OrderLine } from "@/lib/orders";
 import { money } from "@/lib/products";
 import { PAY_METHODS } from "@/lib/status";
-import { login, logout, telegramLogin } from "./actions";
+import { connectTelegram, login, logout, telegramLogin, telegramState } from "./actions";
 import css from "./admin.module.css";
 import { askFirst, buzz, telegramData, webApp } from "./telegram/webapp";
 
@@ -27,6 +27,29 @@ export function LoginForm() {
       <button className="btn" disabled={busy}>Sign in</button>
       <p role="alert" className="error">{error}</p>
     </form>
+  );
+}
+
+/** Someone who was already signed in never sees the sign-in form, so the bot would not know them. This asks. */
+export function ConnectBot() {
+  const [now, setNow] = useState<{ state: "new" | "old" | "done" | "failed"; name?: string }>(), [busy, start] = useTransition();
+  useEffect(() => {
+    const data = telegramData();
+    if (data) telegramState(data).then((r) => { if (r.state !== "known") setNow({ state: r.state, name: r.name }); }, () => {});
+  }, []);
+  if (!now) return null;
+  const connect = () => start(async () => {
+    const ok = await connectTelegram(telegramData()).catch(() => false);
+    buzz(ok ? "success" : "error");
+    setNow({ state: ok ? "done" : "failed" });
+  });
+  return (
+    <div className={css.warn} role="status">
+      {now.state === "new" && <><p>The bot does not know your Telegram account yet. Is <b>{now.name}</b> you? Then connect it, and the bot will answer you in the chat.</p><button type="button" className="btn" disabled={busy} onClick={connect}>Connect my account</button></>}
+      {now.state === "done" && <p>Connected. Go back to the chat and send /orders.</p>}
+      {now.state === "old" && <p>The bot does not know your Telegram account yet. Close this app completely, then open it again from the bot.</p>}
+      {now.state === "failed" && <p>That did not work. Close this app completely, then open it again from the bot.</p>}
+    </div>
   );
 }
 

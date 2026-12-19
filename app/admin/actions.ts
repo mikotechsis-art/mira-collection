@@ -28,6 +28,23 @@ export async function telegramLogin(data: string): Promise<{ ok: boolean; name?:
   return { ok: true };
 }
 
+/** For someone already signed in when the app opened: does the bot know this account? "old" = Telegram's note is too old to use. */
+export async function telegramState(data: string): Promise<{ state: "known" | "new" | "old"; name?: string }> {
+  if (!(await isAdmin())) return { state: "known" }; // the sign-in form deals with it
+  const person = readPerson(data);
+  if (person) return { state: (await isRemembered(person.id)) ? "known" : "new", name: person.name };
+  const before = readPerson(data, Infinity);
+  return { state: before && (await isRemembered(before.id)) ? "known" : "old" };
+}
+/** Only ever from a tap on a button that shows the name. A link made by someone else could carry their account. */
+export async function connectTelegram(data: string): Promise<boolean> {
+  const person = readPerson(data);
+  if (!person || !(await isAdmin())) return false;
+  await remember(person);
+  await startSession(person); // so removing the account signs this phone out too
+  return true;
+}
+
 export async function logout(form: FormData) {
   const person = readPerson(form.get("telegram"), Infinity);
   if (person && (await isAdmin())) await forget(person.id); // or Telegram would sign straight back in
