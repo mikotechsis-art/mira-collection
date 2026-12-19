@@ -12,7 +12,8 @@ import { SHOP } from "./products";
 import { listExpenses, profit, report, taxPaid } from "./reports";
 import { EXPENSE_KINDS, LABEL, NEXT, STATUSES, type ExpenseKind, type Status } from "./status";
 import { alertsOn, chosenLang, isRemembered, rememberedPeople, setAlerts, setPersonLang, telegramReady } from "./telegram";
-import { isLang, LANGS, type Key, type Lang, type Vars, type Words } from "./words";
+import type { Words } from "./datewords";
+import { isLang, LANGS, type Key, type Lang, type Vars } from "./words";
 
 // The bot's chat. Only Telegram accounts that gave the admin password in the mini app get any data.
 
@@ -75,15 +76,15 @@ async function menu(person: number): Promise<View> {
 const PERIODS = { today: 0, week: 1, month: 2, last: 3, year: 4 } as const;
 type PeriodKey = keyof typeof PERIODS;
 const isPeriod = (v: string): v is PeriodKey => Object.hasOwn(PERIODS, v);
-const period = (key: PeriodKey) => ranges()[PERIODS[key]];
+const period = (key: PeriodKey) => ranges(w().lang)[PERIODS[key]];
 const choices = (kind: "r" | "e", on: PeriodKey): Button[][] => {
   const all = (Object.keys(PERIODS) as PeriodKey[]).map((k) => go(`${k === on ? "• " : ""}${t(period(k)[0])}`, `${kind}:${k}`));
   return [all.slice(0, 3), all.slice(3)];
 };
 
 async function reportPage(key: PeriodKey): Promise<View> {
-  const [label, from, to] = period(key), [wasFrom, wasTo] = before(from, to);
-  const [{ total: s, top }, { total: was }, counts, latest, spent] = await Promise.all([report(from, to, "month"), report(wasFrom, wasTo, "month"), todoCounts(), key === "today" ? listOrders(undefined, "", 200) : null, key === "today" ? listExpenses(from, to) : []]);
+  const [label, from, to] = period(key), [wasFrom, wasTo] = before(from, to, w().lang);
+  const [{ total: s, top }, { total: was }, counts, latest, spent] = await Promise.all([report(from, to, "month", w().lang), report(wasFrom, wasTo, "month", w().lang), todoCounts(), key === "today" ? listOrders(undefined, "", 200) : null, key === "today" ? listExpenses(from, to) : []]);
   const fresh = latest?.filter((o) => dayOf(new Date(o.created_at)) === from), shown = fresh?.slice(0, SIZE) ?? [];
   const change = (now: number, old: number) => (old > 0 && now !== old ? ` (${now > old ? "▲" : "▼"} ${Math.round(Math.abs(now / old - 1) * 100)}%)` : "");
   const lines = [
@@ -169,7 +170,7 @@ async function orderPage(id: number, title = ""): Promise<View> {
 
 /** What the customer may see: no costs, profit or notes. */
 export function receiptText(o: Order) {
-  return [SHOP.name, `${t("Order {n}", { n: o.id })}, ${showDay(dayOf(new Date(o.created_at)))}`, t("Status: {status}", { status: t(LABEL[o.status]) }), "",
+  return [SHOP.name, `${t("Order {n}", { n: o.id })}, ${w().dated(o.created_at)}`, t("Status: {status}", { status: t(LABEL[o.status]) }), "",
     ...o.lines.map((l) => `${l.n} x ${[l.name, l.color && say(l.color), l.size].filter(Boolean).join(", ")}: ${br(l.n * l.price)}`), "",
     ...(o.discount ? [t("Discount: {x}", { x: br(-o.discount) })] : []), ...(o.delivery_fee ? [t("Delivery: {x}", { x: br(o.delivery_fee) })] : []), t("Total: {x}", { x: br(o.total) }), t("Paid: {x}", { x: br(o.paid) }),
     ...(o.status === "cancelled" ? [] : [t("Left to pay: {x}", { x: br(o.total - o.paid) })]), ...(SHOP.phone ? ["", t("Call us: {phone}", { phone: SHOP.phone })] : [])].join("\n");

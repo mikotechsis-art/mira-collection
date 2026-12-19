@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
 import { getWords } from "@/lib/lang";
+import { DateField } from "@/components/datefield";
 import { dayOf, today } from "@/lib/dates";
 import { stockChoices } from "@/lib/inventory";
 import { getOrder, listPayments, ordersBy, photoOf, sums } from "@/lib/orders";
@@ -87,7 +88,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
             <label>{t("Amount (Br)")}<input name="amount" type="number" min={0} step="0.01" inputMode="decimal" required /></label>
             <label>{t("Type")}<select name="type" defaultValue={cancelled ? "refund" : "paid"}><option value="paid">{t("Customer paid")}</option><option value="refund">{t("I gave money back")}</option></select></label>
             <label>{t("With")}<select name="method">{PAY_METHODS.map((m) => <option key={m} value={m}>{t(m)}</option>)}</select></label>
-            <label>{t("Date")}<input name="day" type="date" required defaultValue={today()} max={today()} /></label>
+            <DateField label={t("Date")} name="day" defaultValue={today()} max={today()} />
             <button className="btn">{t("Add payment")}</button>
           </ActionForm>
         </section>
@@ -113,7 +114,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
             <label>{t("Name")}<input name="name" required minLength={2} maxLength={80} defaultValue={o.name} /></label>
             <label>{t("Phone number")}<input name="phone" type="tel" required maxLength={30} defaultValue={o.phone} /></label>
             <label>{t("Address")}<input name="address" maxLength={300} defaultValue={o.address} /></label>
-            {o.delivered_at && <label>{t("Delivered on")}<input key={String(o.delivered_at)} name="delivered" type="date" required max={today()} defaultValue={dayOf(new Date(o.delivered_at))} /></label>}
+            {o.delivered_at && <DateField key={String(o.delivered_at)} label={t("Delivered on")} name="delivered" max={today()} defaultValue={dayOf(new Date(o.delivered_at))} />}
             <label className={css.wide}>{t("Note")}<textarea name="note" rows={2} maxLength={1000} defaultValue={o.note} /></label>
             <button className="btn">{t("Save details")}</button>
           </ActionForm>

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Metadata } from "next";
 import { requireAdmin } from "@/lib/auth";
 import { getWords } from "@/lib/lang";
+import { DateField } from "@/components/datefield";
 import { today } from "@/lib/dates";
 import { stockChoices } from "@/lib/inventory";
 import { knownCustomers } from "@/lib/orders";
@@ -24,7 +25,7 @@ export default async function NewOrder() {
           <legend>{t("Customer")}</legend>
           <div className={css.fields}>
             <CustomerFields known={known} />
-            <label>{t("Order date")}<input name="day" type="date" required defaultValue={today()} max={today()} /></label>
+            <DateField label={t("Order date")} name="day" defaultValue={today()} max={today()} />
           </div>
         </fieldset>
         <OrderItems stock={stock} />

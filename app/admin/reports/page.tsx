@@ -16,11 +16,11 @@ const UNITS = { day: "By day", week: "By week", month: "By month" } as const sat
 
 export default async function Reports({ searchParams }: { searchParams: Search }) {
   await requireAdmin();
-  const { t, say, br, day, month, span } = await getWords();
-  const asked = await searchParams, { from, to } = readRange(asked), [wasFrom, wasTo] = before(from, to);
+  const { t, say, br, day, month, span, lang } = await getWords();
+  const asked = await searchParams, { from, to } = readRange(asked, lang), [wasFrom, wasTo] = before(from, to, lang);
   const long = daysBetween(from, to) > 370; // keeps the table readable
   const unit = (Object.keys(UNITS) as Unit[]).find((u) => u === asked.by && !(long && u === "day")) ?? unitFor(from, to);
-  const [{ total: s, periods, top, kinds, methods }, { total: was }, owed] = await Promise.all([report(from, to, unit), report(wasFrom, wasTo, "month"), owedNow()]);
+  const [{ total: s, periods, top, kinds, methods }, { total: was }, owed] = await Promise.all([report(from, to, unit, lang), report(wasFrom, wasTo, "month", lang), owedNow()]);
 
   const tiles: [string, number, number, ((n: number) => string)?, string?][] = [
     [t("Sales"), s.sales, was.sales], [t("Profit"), profit(s), profit(was), br, s.sales > 0 ? t("{n}% of sales", { n: Math.round((profit(s) / s.sales) * 100) }) : ""],
@@ -39,7 +39,7 @@ export default async function Reports({ searchParams }: { searchParams: Search }
         {tiles.map(([label, n, old, show = br, extra]) => <li key={label}><span>{label}</span><b>{show(n)}</b>{extra && <small>{extra}</small>}<small>{old > 0 && n !== old ? t(n > old ? "▲ {n}% more than {old} before" : "▼ {n}% less than {old} before", { n: Math.round(Math.abs(n / old - 1) * 100), old: show(old) }) : t("{old} before", { old: show(old) })}</small></li>)}
       </ul>
       <p className={`note ${css.compare}`}>{t("Before means {dates}.", { dates: span(wasFrom, wasTo) })}</p>
-      {periods.length > 1 && periods.some((p) => p.sales || profit(p)) && <SalesChart bars={periods.map((p) => ({ name: name(p), short: unit === "month" ? month(p.from).replace(/^(...)\S* /, "$1 ") : day(p.from).slice(0, -5), sales: p.sales, profit: profit(p) }))} />}
+      {periods.length > 1 && periods.some((p) => p.sales || profit(p)) && <SalesChart bars={periods.map((p) => ({ name: name(p), short: unit === "month" ? (lang === "am" ? (periods.length <= 14 ? month(p.from).slice(0, -5) : month(p.from).replace(/^(\S{1,3})\S* 20/, "$1 ")) : month(p.from).replace(/^(...)\S* /, "$1 ")) : day(p.from).slice(0, -5), sales: p.sales, profit: profit(p) }))} />}
 
       <div className={css.two}>
         <section className={css.card}>

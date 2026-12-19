@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { query, UserError } from "./db";
-import { addDays, daysBetween, startOf, type Unit } from "./dates";
+import { addDays, daysBetween, nextMonth, startOf, type Unit } from "./dates";
 import { cost, pastDay } from "./inventory";
 import { SHOP } from "./products";
 import { EXPENSE_KINDS, type ExpenseKind } from "./status";
@@ -43,7 +43,7 @@ const within = (d: string) => `${d} between $1::date and $2::date`;
 const VALUE = "qty * (unit_cost + unit_shipping + unit_tax)";
 type DayRow = { day: string } & Partial<Sums>;
 
-export async function report(from: string, to: string, unit: Unit) {
+export async function report(from: string, to: string, unit: Unit, lang: "en" | "am") {
   const range = [from, to];
   const [sales, payments, moves, orderTax, expenses, top, [start], kinds, methods] = await Promise.all([
     query<DayRow>(`select ${day("o.delivered_at")}::text as day, count(*)::int as orders, sum(o.total)::float8 as sales,
@@ -69,7 +69,7 @@ export async function report(from: string, to: string, unit: Unit) {
 
   const periods: Period[] = [];
   for (let d = from; d <= to;) {
-    const next = unit === "day" ? addDays(d, 1) : unit === "week" ? addDays(startOf(d, "week"), 7) : startOf(addDays(startOf(d, "month"), 32), "month");
+    const next = unit === "day" ? addDays(d, 1) : unit === "week" ? addDays(startOf(d, "week", lang), 7) : nextMonth(d, lang);
     periods.push({ ...ZERO, from: d, to: next > to ? to : addDays(next, -1) });
     d = next;
   }

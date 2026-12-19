@@ -4,11 +4,11 @@ import { listItems } from "./inventory";
 import { listOrders, sums } from "./orders";
 import { listExpenses, profit, report, taxPaid, unitFor } from "./reports";
 import { EXPENSE_KINDS, LABEL } from "./status";
-import type { Key, Words } from "./words";
+import type { Words } from "./datewords";
+import type { Key } from "./words";
 
 type Cell = string | number | null;
 const round = (n: number) => Math.round(n * 100) / 100;
-const day = (d: Date | null) => (d ? dayOf(new Date(d)) : "");
 /** Spaces keep Excel from dropping the 0 at the start. +251 numbers are written the local way. */
 const phone = (p: string) => {
   const digits = p.replace(/\D/g, "").replace(/^251(?=\d{9}$)/, "0");
@@ -22,7 +22,9 @@ function cell(v: Cell) {
   return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
 }
 
-async function table(what: string, from: string, to: string, { t, say }: Words): Promise<Cell[][] | null> {
+async function table(what: string, from: string, to: string, { t, say, day: words, lang }: Words): Promise<Cell[][] | null> {
+  /** English: 2026-12-19, which Excel sorts. Amharic: the Ethiopian date in words, because Excel would read its numbers as another calendar. */
+  const date = (d: string) => (lang === "am" ? words(d) : d), day = (d: Date | null) => (d ? date(dayOf(new Date(d))) : "");
   const heads = (...names: Key[]) => names.map((n) => t(n));
   if (what === "orders") {
     const orders = await listOrders(undefined, "", null);
@@ -40,11 +42,11 @@ async function table(what: string, from: string, to: string, { t, say }: Words):
       ...items.map((i) => [i.name, i.category, i.archived ? t("Archived") : t("Yes"), i.visible ? t("Yes") : t("Hidden"), i.qty, i.sizes.filter((s) => s.qty).map((s) => `${s.size}: ${s.qty}`).join("; "),
         round(i.unit_cost), round(i.unit_shipping), round(i.unit_tax), i.price, round(i.value), i.sold, i.sold_for, i.link])];
   }
-  if (what === "expenses") return [heads("Date", "Type", "What it was for", "Amount"), ...(await listExpenses(from, to)).map((e) => [e.day, t(EXPENSE_KINDS[e.kind]), e.note, e.amount])];
+  if (what === "expenses") return [heads("Date", "Type", "What it was for", "Amount"), ...(await listExpenses(from, to)).map((e) => [date(e.day), t(EXPENSE_KINDS[e.kind]), e.note, e.amount])];
   if (what === "report") {
-    const { total, periods } = await report(from, to, unitFor(from, to));
+    const { total, periods } = await report(from, to, unitFor(from, to), lang);
     return [heads("From", "To", "Orders delivered", "Pieces sold", "Sales", "Item cost", "Shipping", "Tax on items sold", "Expenses", "Lost or damaged", "Profit", "Tax paid", "Received from customers", "Pieces that came in", "Pieces left", "Stock cost"),
-      ...[...periods, total].map((p, i) => [i === periods.length ? t("Total {day}", { day: p.from }) : p.from, p.to, p.orders, p.pieces, ...[p.sales, p.itemCost, p.shipping, p.tax, p.expenses, p.loss, profit(p), taxPaid(p), p.received].map(round), p.stockIn, p.stockQty, round(p.stockValue)])];
+      ...[...periods, total].map((p, i) => [i === periods.length ? t("Total {day}", { day: date(p.from) }) : date(p.from), date(p.to), p.orders, p.pieces, ...[p.sales, p.itemCost, p.shipping, p.tax, p.expenses, p.loss, profit(p), taxPaid(p), p.received].map(round), p.stockIn, p.stockQty, round(p.stockValue)])];
   }
   return null;
 }

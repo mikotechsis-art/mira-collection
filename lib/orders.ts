@@ -5,7 +5,7 @@ import { atDay, link, optionalCost, pastDay, price, returnStock, savePhoto, take
 import { byId, SHOP } from "./products";
 import { itemIdOf, samplesShown } from "./shop";
 import { PAY_METHODS, STATUSES, type Status } from "./status";
-import type { Words } from "./words";
+import type { Words } from "./datewords";
 
 /** id and color come from the website. sizeId is set when the pieces come out of the inventory. */
 export type OrderLine = { id?: string; name: string; color?: string; size?: string; n: number; price: number; sizeId?: number; link?: string; photo?: number };

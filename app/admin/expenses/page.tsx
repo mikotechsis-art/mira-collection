@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
+import { DateField } from "@/components/datefield";
 import { getWords } from "@/lib/lang";
 import { today } from "@/lib/dates";
 import { getExpense, listExpenses } from "@/lib/reports";
@@ -15,8 +16,8 @@ export const generateMetadata = async (): Promise<Metadata> => ({ title: (await 
 
 export default async function Expenses({ searchParams }: { searchParams: Search }) {
   await requireAdmin();
-  const { t, br, day, span } = await getWords();
-  const asked = await searchParams, { from, to } = readRange(asked), here = `/admin/expenses?from=${from}&to=${to}`;
+  const { t, br, day, span, lang } = await getWords();
+  const asked = await searchParams, { from, to } = readRange(asked, lang), here = `/admin/expenses?from=${from}&to=${to}`;
   const [expenses, edit] = await Promise.all([listExpenses(from, to), typeof asked.edit === "string" && /^\d{1,9}$/.test(asked.edit) ? getExpense(Number(asked.edit)) : undefined]);
   const total = expenses.reduce((a, e) => a + e.amount, 0);
   const byKind = (Object.keys(EXPENSE_KINDS) as ExpenseKind[]).map((k) => ({ k, sum: expenses.reduce((a, e) => a + (e.kind === k ? e.amount : 0), 0) })).filter((x) => x.sum).sort((a, b) => b.sum - a.sum);
@@ -29,7 +30,7 @@ export default async function Expenses({ searchParams }: { searchParams: Search 
           {edit && <input type="hidden" name="id" value={edit.id} />}
           <label>{t("Type")}<select name="kind" defaultValue={edit?.kind}>{Object.entries(EXPENSE_KINDS).map(([k, name]) => <option key={k} value={k}>{t(name)}</option>)}</select></label>
           <label>{t("Amount (Br)")}<input name="amount" type="number" min={0} step="0.01" inputMode="decimal" required defaultValue={edit?.amount} /></label>
-          <label>{t("Date")}<input name="day" type="date" required defaultValue={edit?.day ?? today()} max={today()} /></label>
+          <DateField label={t("Date")} name="day" defaultValue={edit?.day ?? today()} max={today()} />
           <label>{t("What it was for")}<input name="note" required minLength={2} maxLength={200} defaultValue={edit?.note} /></label>
           <button className="btn">{edit ? t("Save changes") : t("Add expense")}</button>
         </ActionForm>

@@ -2,7 +2,6 @@
 import { createElement, Fragment, type ReactNode } from "react";
 import type { ADMIN_AM } from "./am-admin";
 import type { SHOP_AM } from "./am-shop";
-import { dayOf, showDay, showMonth } from "./dates";
 import { SHOP } from "./products";
 
 export const LANGS = { en: "English", am: "አማርኛ" } as const;
@@ -28,8 +27,5 @@ export function words<K extends string>(lang: Lang, dictionary: Partial<Record<K
   /** The same with links or bold text in the gaps. */
   const rich = (text: K, parts: Record<string, ReactNode>) =>
     say(text).split(/\{(\w+)\}/g).map((part, i) => createElement(Fragment, { key: i }, i % 2 ? parts[part] : part));
-  const day = (d: string) => showDay(d, lang);
-  const span = (from: string, to: string) => (from === to ? day(from) : lang === "am" ? `ከ${day(from)} እስከ ${day(to)}` : `${day(from)} to ${day(to)}`);
-  return { lang, money, br, say, t, rich, day, span, month: (d: string) => showMonth(d, lang), when: (d: Date | string) => day(dayOf(new Date(d))) };
+  return { lang, money, br, say, t, rich };
 }
-export type Words = ReturnType<typeof words<Key>>;

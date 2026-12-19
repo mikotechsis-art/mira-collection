@@ -1,3 +1,4 @@
+import { DateField } from "@/components/datefield";
 import { today } from "@/lib/dates";
 import { getWords } from "@/lib/lang";
 import { PhotoInput, SizeRows } from "../client";
@@ -25,7 +26,7 @@ export async function StockFields({ sizes }: { sizes: string[] }) {
       <label>{t("Cost of one piece (Br)")}<input name="unit_cost" type="number" min={0} step="0.01" inputMode="decimal" required /></label>
       <label>{t("Shipping for one piece (Br)")}<input name="unit_shipping" type="number" min={0} step="0.01" inputMode="decimal" placeholder="0" /></label>
       <label>{t("Tax for one piece (Br)")}<input name="unit_tax" type="number" min={0} step="0.01" inputMode="decimal" placeholder="0" /></label>
-      <label>{t("Date it came in")}<input name="day" type="date" required defaultValue={today()} max={today()} /></label>
+      <DateField label={t("Date it came in")} name="day" defaultValue={today()} max={today()} />
       <SizeRows sizes={sizes} />
       <p className={`note ${css.wide}`}>{t("Paid one shipping or tax bill for many pieces? Divide it by the number of pieces.")}</p>
     </>

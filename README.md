@@ -34,6 +34,8 @@ Set `sample: false` once the products are real.
 
 The shop, admin, mini app, bot, receipts and Excel files are in English and Amharic. The switch is at the top of every page, and `/language` in the bot. Each Telegram account keeps its own language.
 
+Amharic uses the Ethiopian calendar, made with [Kenat](https://github.com/MelakuDemeke/kenat): dates, date pickers, “this month”, “this year” and report months. English uses the Gregorian one. The database always has Gregorian dates, so switching changes nothing that is saved.
+
 English text is the key. The Amharic is in `lib/am-shop.ts` (shop) and `lib/am-admin.ts` (admin, bot and messages): change the words there. Item names, customer names and notes appear as they were typed.
 
 ## Put it online
