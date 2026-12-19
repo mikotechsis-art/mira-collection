@@ -56,4 +56,6 @@ The admin pages also run as a Telegram mini app, with the same data.
 
 The bot also answers in its chat: `/today`, `/orders`, `/unpaid`, `/stock`, `/report`, `/expenses`, `/excel` and `/language`, or type a name, phone, order number or item. It sends a message for every new website order. Only the accounts above get any data.
 
+New items can be posted to a Telegram channel: make the bot an admin of the channel with permission to post, then connect it under **Telegram accounts**. A post has the photo, name, price and sizes, never costs.
+
 Keep the token private: whoever has it controls the bot.

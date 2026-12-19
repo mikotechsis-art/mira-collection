@@ -58,6 +58,7 @@ create table if not exists items (
   photo integer references photos(id),
   archived boolean not null default false
 );
+alter table items add column if not exists posted_at timestamptz;
 create table if not exists item_sizes (
   id integer generated always as identity primary key,
   item_id integer not null references items(id),

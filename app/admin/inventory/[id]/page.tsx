@@ -2,9 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
+import { getChannel, postedAt } from "@/lib/channel";
 import { getWords } from "@/lib/lang";
 import { getItem, listMoves, type Move } from "@/lib/inventory";
-import { addStock, removeMove, setArchived, setCount, setItem } from "../../actions";
+import { addStock, postToChannel, removeMove, setArchived, setCount, setItem } from "../../actions";
 import { ActionForm } from "../../client";
 import { Amounts, Shell, ShopSwitch } from "../../shell";
 import { DetailFields, StockFields } from "../fields";
@@ -14,16 +15,18 @@ export const generateMetadata = async (): Promise<Metadata> => ({ title: (await 
 
 const KIND = { receive: "Came in", sale: "Order", return: "Back from order", adjust: "Corrected" } as const satisfies Record<Move["kind"], string>;
 
-export default async function ItemPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ItemPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ notposted?: string }> }) {
   await requireAdmin();
   const { t, br, when } = await getWords();
   const { id } = await params;
   const item = /^\d{1,9}$/.test(id) ? await getItem(Number(id)) : undefined;
   if (!item) notFound();
-  const moves = await listMoves(item.id), each = item.unit_cost + item.unit_shipping + item.unit_tax, inStock = item.sizes.filter((s) => s.qty > 0);
+  const [moves, channel, posted, { notposted }] = await Promise.all([listMoves(item.id), getChannel(), postedAt(item.id), searchParams]);
+  const each = item.unit_cost + item.unit_shipping + item.unit_tax, inStock = item.sizes.filter((s) => s.qty > 0);
 
   return (
     <Shell page="Inventory" title={item.name} button={!item.archived && <ShopSwitch id={item.id} name={item.name} on={item.visible} />}>
+      {notposted && !posted && <p className={css.warn}>{t("The item is saved, but it was not posted to your channel. Check that the bot is still an admin there, then post it below.")}</p>}
       <div className={css.two}>
         <section className={css.card}>
           <h2>{t("In stock")}</h2>
@@ -49,6 +52,14 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
             <button className="btn">{t("Save details")}</button>
           </ActionForm>
         </section>
+        {channel && !item.archived && (
+          <section className={css.card}>
+            <h2>{t("Telegram channel")}</h2>
+            <p>{posted ? t("Posted to your channel on {date}.", { date: when(posted) }) : t("Not posted to your channel yet.")}</p>
+            <p className="note">{t("The post has the photo, name, price and sizes in stock. Your costs are never in it.")} {!item.visible && t("Show the item in the shop first if you want an order button on the post.")}</p>
+            <ActionForm action={postToChannel} ask={t(posted ? "Post {name} to your channel again?" : "Post {name} to your channel?", { name: item.name })}><input type="hidden" name="id" value={item.id} /><button className={css.soft}>{posted ? t("Post again") : t("Post to my channel")}</button></ActionForm>
+          </section>
+        )}
         {inStock.length > 0 && (
           <section className={css.card}>
             <h2>{t("Correct the count")}</h2>

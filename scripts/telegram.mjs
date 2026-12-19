@@ -29,5 +29,5 @@ await call("setMyCommands", { commands: [
 ].map(([command, description]) => ({ command, description })) });
 await call("setMyDescription", { description: "Orders, stock, expenses and reports for the shop owner. Press Start to begin." });
 await call("setMyShortDescription", { short_description: "Shop admin: orders, stock, expenses and reports." });
-await call("setWebhook", { url: hook, secret_token: secret, allowed_updates: ["message", "callback_query"], max_connections: 5 });
+await call("setWebhook", { url: hook, secret_token: secret, allowed_updates: ["message", "callback_query", "my_chat_member"], max_connections: 5 });
 console.log(`Done. Open https://t.me/${me.username} and press Start.`);

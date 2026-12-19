@@ -2,13 +2,12 @@ import "server-only";
 import { createHmac } from "node:crypto";
 import { same, stamp } from "./auth";
 import { query } from "./db";
+import { telegramReady, token } from "./telegram-api";
 import { isLang, type Lang } from "./words";
 
 // Signing in from the Telegram mini app. Telegram signs who the person is with the bot's token.
 // An account has to give the admin password once. After that it is remembered in settings.
 
-const token = () => process.env.TELEGRAM_BOT_TOKEN ?? "";
-export const telegramReady = () => /^\d+:[\w-]{30,}$/.test(token());
 const HOUR = 3600;
 
 export type Person = { id: number; name: string };

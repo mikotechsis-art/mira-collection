@@ -2,6 +2,7 @@ import "server-only";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHmac } from "node:crypto";
 import { same } from "./auth";
+import { forgetChannel, getChannel, mayPost, saveChannel, type Member } from "./channel";
 import { UserError } from "./db";
 import { before, dayOf, ranges } from "./dates";
 import { exportFile } from "./export";
@@ -11,14 +12,13 @@ import { countOrders, getOrder, isTodo, listOrders, listPayments, sums, todoCoun
 import { SHOP } from "./products";
 import { listExpenses, profit, report, taxPaid } from "./reports";
 import { EXPENSE_KINDS, LABEL, NEXT, STATUSES, type ExpenseKind, type Status } from "./status";
-import { alertsOn, chosenLang, isRemembered, rememberedPeople, setAlerts, setPersonLang, telegramReady } from "./telegram";
+import { alertsOn, chosenLang, isRemembered, rememberedPeople, setAlerts, setPersonLang } from "./telegram";
+import { call, cut, safe, siteUrl, telegramReady, token } from "./telegram-api";
 import type { Words } from "./datewords";
 import { isLang, LANGS, type Key, type Lang, type Vars } from "./words";
 
 // The bot's chat. Only Telegram accounts that gave the admin password in the mini app get any data.
 
-const token = () => process.env.TELEGRAM_BOT_TOKEN ?? "";
-const API = process.env.TELEGRAM_API ?? "https://api.telegram.org"; // only changed by tests
 /** Telegram sends this with every message, so nobody else can talk to the bot's address. scripts/telegram.mjs makes the same one. */
 const secret = () => createHmac("sha256", token()).update("webhook").digest("hex");
 export const fromTelegram = (given: string | null) => telegramReady() && !!given && same(Buffer.from(secret()), Buffer.from(given));
@@ -26,32 +26,22 @@ export const fromTelegram = (given: string | null) => telegramReady() && !!given
 type Button = { text: string; callback_data: string } | { text: string; web_app: { url: string } };
 type View = { text: string; rows: Button[][] };
 type Update = {
+  my_chat_member?: { chat: { id: number; type: string; title?: string; username?: string }; from: { id: number; language_code?: string }; new_chat_member: Member };
   message?: { chat: { id: number; type: string }; from?: { id: number; language_code?: string }; text?: string };
   callback_query?: { id: string; from: { id: number; language_code?: string }; data?: string; message?: { message_id: number; chat: { id: number; type: string } } };
 };
-
-async function call(method: string, body: Record<string, unknown> | FormData) {
-  const json = !(body instanceof FormData);
-  const r = await fetch(`${API}/bot${token()}/${method}`, {
-    method: "POST", signal: AbortSignal.timeout(20_000), ...(json ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : { body }),
-  }).then((x) => x.json() as Promise<{ ok: boolean; description?: string }>, () => ({ ok: false, description: "no answer" })); // the real error could hold the token
-  if (!r.ok && !/not modified/.test(r.description ?? "")) console.error(`Telegram ${method}: ${r.description}`);
-  return r.ok || /not modified/.test(r.description ?? "");
-}
 
 /* ── Writing ── */
 // Everything for one person is written inside speak(), in that person's language.
 const speaking = new AsyncLocalStorage<Words>(), w = () => speaking.getStore() ?? wordsIn("en");
 const speak = <T>(lang: Lang, work: () => T) => speaking.run(wordsIn(lang), work);
 const t = (text: Key, vars?: Vars) => w().t(text, vars), say = (text: string, vars?: Vars) => w().say(text, vars), br = (n: number) => w().br(n), showDay = (day: string) => w().day(day), spell = (from: string, to: string) => w().span(from, to);
-const safe = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 const b = (s: string | number) => `<b>${safe(String(s))}</b>`;
 const go = (text: string, data: string): Button => ({ text, callback_data: data });
 /** Opens the mini app at one page. Telegram only accepts https addresses. */
 function app(text: string, page = ""): Button[] {
-  const site = process.env.RENDER_EXTERNAL_URL ?? process.env.SITE_URL ?? "";
-  return site.startsWith("https://") ? [{ text, web_app: { url: `${site.replace(/\/$/, "")}/admin${page && `?go=${page}`}` } }] : [];
+  const site = siteUrl();
+  return site ? [{ text, web_app: { url: `${site}/admin${page && `?go=${page}`}` } }] : [];
 }
 const MENU = () => go(`☰ ${t("Menu")}`, "menu");
 const many = (n: number, what: "order" | "piece" | "item") => t(`{n} ${what}${n === 1 ? "" : "s"}`, { n });
@@ -278,7 +268,22 @@ async function press(data: string, person: number, chat: number): Promise<{ view
 }
 
 const seen = new Set<number>(); // Telegram sends a message again when the first answer was slow
+/** The bot was made an admin of a channel, or taken out of one. Only someone who can open the admin can connect a channel this way. */
+async function channelChanged({ chat, from, new_chat_member: bot }: NonNullable<Update["my_chat_member"]>) {
+  if (chat.type !== "channel") return;
+  const channel = await getChannel(), lang = (await chosenLang(from.id)) ?? "en";
+  const tell = (text: Key) => speak(lang, () => send(from.id, { text: t(text, { name: safe(chat.title ?? "") }), rows: [[MENU()]] }));
+  if (channel?.id === chat.id) {
+    if (mayPost(bot)) return;
+    await forgetChannel();
+    if (await isRemembered(from.id)) await tell("The channel {name} is disconnected. New items are not posted there any more.");
+  } else if (!channel && mayPost(bot) && (await isRemembered(from.id))) {
+    await saveChannel(chat, lang);
+    await tell("The channel {name} is connected. New items are posted there when you add them.");
+  }
+}
 export async function answer(update: Update & { update_id?: number }) {
+  if (update.my_chat_member) return channelChanged(update.my_chat_member);
   const tap = update.callback_query, message = update.message, chat = tap?.message?.chat ?? message?.chat, person = tap?.from.id ?? message?.from?.id;
   if (!chat || chat.type !== "private" || !person) return;
   if (update.update_id !== undefined) {

@@ -202,6 +202,7 @@ a.soft{display:inline-flex;align-items:center;text-decoration:none}
   .item{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 
+.steps{display:grid;gap:6px;padding-left:22px}
 /* Ethiopian calendar */
 .form .date,.search .date{display:block;width:100%;min-height:48px;margin-top:4px;padding:0 12px;border:1.5px solid #2b061640;border-radius:12px;background:#fff;color:inherit;font:16px var(--text);text-align:left;white-space:nowrap}
 .search .date{margin:0;min-width:150px}

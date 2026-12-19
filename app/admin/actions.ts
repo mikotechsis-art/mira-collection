@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { isAdmin, signIn, signOut, stamp, startSession } from "@/lib/auth";
+import { connectChannel, forgetChannel, postItem, setChannelLang } from "@/lib/channel";
 import { UserError } from "@/lib/db";
 import { addItem, archiveItem, correctStock, editItem, receiveStock, undoMove } from "@/lib/inventory";
 import { addPayment, createShopOrder, deletePayment, editGoods, fillFromStock, saveCosts, saveCustomer, updateStatus } from "@/lib/orders";
@@ -105,8 +106,14 @@ export async function newItem(form: FormData) {
   let made = 0;
   const result = await change(async () => { made = await addItem(fields(form, "sizes")); });
   if (result?.error) return result;
-  redirect(`/admin/inventory/${made}`);
+  // The item is saved by now, so a problem with the channel is shown on its page instead.
+  const posted = form.get("channel") !== "yes" || !(await change(() => postItem(made)))?.error;
+  redirect(`/admin/inventory/${made}${posted ? "" : "?notposted=1"}`);
 }
+export const postToChannel = async (form: FormData) => change(() => postItem(id(form)), "Posted to your channel.");
+export const addChannel = async (form: FormData) => change(async () => connectChannel(form.get("channel"), await getLang()), "Connected.");
+export const channelLang = async (form: FormData) => change(() => setChannelLang(form.get("lang")));
+export const removeChannel = async () => change(forgetChannel, "");
 export const setItem = async (form: FormData) => change(() => editItem(id(form), fields(form)));
 export const addStock = async (form: FormData) => change(() => receiveStock(id(form), fields(form, "sizes")), "Stock added.");
 export const setCount = async (form: FormData) => change(() => correctStock(fields(form)), "Stock corrected.");
