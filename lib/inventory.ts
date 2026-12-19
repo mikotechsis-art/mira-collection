@@ -41,7 +41,7 @@ function pictureType(b: Uint8Array) {
   if (s.startsWith("\x89PNG")) return "image/png";
   return s.startsWith("RIFF") && s.slice(8) === "WEBP" ? "image/webp" : null;
 }
-async function savePhoto(q: Query, file: unknown) {
+export async function savePhoto(q: Query, file: unknown) {
   if (!(file instanceof File) || !file.size) return null;
   if (file.size > 900_000) throw new UserError("That photo is too large. Choose a smaller one.");
   const data = Buffer.from(await file.arrayBuffer()), type = pictureType(data);

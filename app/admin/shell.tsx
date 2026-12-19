@@ -29,6 +29,9 @@ export function Shell({ page, title, button, children }: { page: keyof typeof PA
   );
 }
 
+/** A small photo of an ordered item. Opens the full one. */
+export const Pic = ({ id, name }: { id?: number; name: string }) => id ? <a className={css.pic} href={`/admin/photo/${id}`} target="_blank" rel="noreferrer"><img src={`/admin/photo/${id}`} alt={`Photo of ${name}`} loading="lazy" /></a> : null;
+
 export const Badge = ({ status }: { status: Status }) => <span className={css.badge} data-status={status}>{LABEL[status]}</span>;
 
 const NEXT: Partial<Record<Status, [Status, string]>> = { pending: ["ordered", "Mark as ordered"], ordered: ["arrived", "Mark as arrived"], arrived: ["delivered", "Mark as delivered"] };

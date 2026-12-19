@@ -2,11 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { adminReady, isAdmin } from "@/lib/auth";
 import { stockAlerts } from "@/lib/inventory";
-import { countOrders, isTodo, listOrders, sums, todoCounts } from "@/lib/orders";
+import { countOrders, isTodo, listOrders, photoOf, sums, todoCounts } from "@/lib/orders";
 import { money, SHOP } from "@/lib/products";
 import { LABEL, STATUSES } from "@/lib/status";
 import { LoginForm, Refresher } from "./client";
-import { Amounts, Badge, br, NextStep, Shell, when } from "./shell";
+import { Amounts, Badge, br, NextStep, Pic, Shell, when } from "./shell";
 import css from "./admin.module.css";
 
 export const metadata: Metadata = { title: "Orders" };
@@ -58,7 +58,7 @@ export default async function Orders({ searchParams }: { searchParams: Promise<R
               <small>{when(o.created_at)}{o.source === "website" && ", from the website"}</small>
               <b>{o.name}</b>
               <a href={`tel:${o.phone.replace(/[^+\d]/g, "")}`}>{o.phone}</a>
-              {o.lines.map((l, i) => <span key={i}>{l.n} x {l.name}{[l.color, l.size].filter(Boolean).map((x) => `, ${x}`).join("")}</span>)}
+              {o.lines.map((l, i) => <span key={i} className={css.withpic}><Pic id={photoOf(o, l)} name={l.name} /><span>{l.n} x {l.name}{[l.color, l.size].filter(Boolean).map((x) => `, ${x}`).join("")}</span></span>)}
             </div>
             <Amounts rows={[
               ["Sold for", money(o.total)],

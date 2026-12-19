@@ -1,6 +1,6 @@
 "use client";
 import { unstable_rethrow, useRouter } from "next/navigation";
-import { useActionState, useEffect, useRef, useState, useTransition, type ChangeEvent, type FormEvent, type ReactNode } from "react";
+import { useActionState, useEffect, useRef, useState, useTransition, type ChangeEvent, type ClipboardEvent, type FormEvent, type ReactNode } from "react";
 import type { StockChoice } from "@/lib/inventory";
 import type { Customer, OrderLine } from "@/lib/orders";
 import { money } from "@/lib/products";
@@ -63,37 +63,71 @@ export function ActionForm({ action, children, className, ask, fresh }: { action
   );
 }
 
-/** Phone photos are several MB, so they are made smaller here before they are sent. */
-export function PhotoInput({ current }: { current?: number | null }) {
-  const [preview, setPreview] = useState(current ? `/admin/photo/${current}` : ""), [problem, setProblem] = useState("");
-  async function pick(e: ChangeEvent<HTMLInputElement>) {
-    const input = e.currentTarget, file = input.files?.[0];
-    setProblem("");
-    if (!file) return;
-    input.setCustomValidity("The photo is still being prepared. Try again in a second.");
+/** A pasted address: the picture itself when it is one, or else what to do. */
+async function fromShein(text: string) {
+  const url = URL.parse(text.startsWith("//") ? `https:${text}` : text);
+  if (!url) throw new Error("Paste a picture, or the address of a Shein picture.");
+  if (url.hostname !== "img.ltwebstatic.com") {
+    throw new Error(/(^|\.)shein\./.test(url.hostname)
+      ? "This is the product page, and Shein does not let other sites read it. On that page, right-click the picture, choose Copy image, and paste it here."
+      : "Only Shein picture addresses work here. You can also copy the picture itself and paste it.");
+  }
+  const r = await fetch(`/admin/shein-photo?url=${encodeURIComponent(url.href)}`).catch(() => null);
+  if (!r?.ok) throw new Error("Shein did not send that picture. Copy the picture itself and paste it here.");
+  return r.blob();
+}
+
+/** A photo from a file, a pasted picture, or a Shein picture address.
+    Phone photos are several MB, so they are made smaller here before they are sent. */
+export function PhotoInput({ current, name = "photo", label = "Photo", size = 1000 }: { current?: number | null; name?: string; label?: string; size?: number }) {
+  const [preview, setPreview] = useState(current ? `/admin/photo/${current}` : ""), [problem, setProblem] = useState(""), [busy, setBusy] = useState(false);
+  const input = useRef<HTMLInputElement>(null), turn = useRef(0);
+  async function use(get: () => Promise<Blob>, unreadable: string) {
+    const mine = ++turn.current, field = input.current!;
+    setProblem(""); setBusy(true);
+    field.setCustomValidity("The photo is still being prepared. Try again in a second.");
+    let said = "";
     try {
-      const image = await createImageBitmap(file), k = Math.min(1, 1000 / Math.max(image.width, image.height));
+      const blob = await get(), image = await createImageBitmap(blob).catch(() => { throw new Error(unreadable); });
+      const k = Math.min(1, size / Math.max(image.width, image.height));
       const cv = Object.assign(document.createElement("canvas"), { width: Math.round(image.width * k), height: Math.round(image.height * k) }), c = cv.getContext("2d")!;
       c.fillStyle = "#fff"; c.fillRect(0, 0, cv.width, cv.height); c.drawImage(image, 0, 0, cv.width, cv.height);
       const small = await new Promise<Blob | null>((done) => cv.toBlob(done, "image/jpeg", .82));
-      if (!small) throw new Error("No picture");
+      if (!small) throw new Error(unreadable);
+      if (mine !== turn.current) return; // a newer photo was chosen meanwhile
       const files = new DataTransfer();
       files.items.add(new File([small], "photo.jpg", { type: "image/jpeg" }));
-      input.files = files.files;
+      field.files = files.files;
       setPreview(cv.toDataURL("image/jpeg", .7));
-    } catch {
-      input.value = "";
-      setProblem("This photo cannot be opened. Try a JPG or PNG.");
-    }
-    input.setCustomValidity("");
+    } catch (e) { said = e instanceof Error ? e.message : unreadable; }
+    if (mine !== turn.current) return;
+    field.setCustomValidity(""); setBusy(false); setProblem(said);
+    return !said;
+  }
+  async function pick(e: ChangeEvent<HTMLInputElement>) {
+    const field = e.currentTarget, file = field.files?.[0];
+    if (file && (await use(async () => file, "This photo cannot be opened. Try a JPG or PNG.")) === false) field.value = "";
+  }
+  const address = (text: string) => { if (text.trim()) use(() => fromShein(text.trim()), "That picture cannot be opened."); };
+  function paste(e: ClipboardEvent<HTMLInputElement>) {
+    const file = [...e.clipboardData.files].find((f) => f.type.startsWith("image/"));
+    if (!file) return address(e.clipboardData.getData("text"));
+    e.preventDefault();
+    e.currentTarget.value = "";
+    use(async () => file, "That picture cannot be opened.");
   }
   return (
-    <label className={css.photo}>
-      <span>Photo</span>
+    <div className={css.photo} aria-busy={busy}>
+      <span>{label}</span>
       {preview ? <img src={preview} alt="" /> : <i>No photo yet</i>}
-      <input type="file" name="photo" accept="image/*" onChange={pick} />
+      <div>
+        <input ref={input} type="file" name={name} accept="image/*" aria-label={label} onChange={pick} />
+        <input type="text" aria-label={`${label}: paste a picture`} placeholder="Or paste a picture here" autoComplete="off" onPaste={paste}
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); address(e.currentTarget.value); } }} />
+      </div>
+      <small role="status">{busy && "Getting the photo..."}</small>
       <small role="alert" className="error">{problem}</small>
-    </label>
+    </div>
   );
 }
 
@@ -154,13 +188,13 @@ export function CopyButton({ text }: { text: string }) {
   );
 }
 
-type Draft = { key: number; from?: number; color?: string; sizeId: string; name: string; size: string; link: string; n: string; price: string };
+type Draft = { key: number; from?: number; photo?: number; color?: string; sizeId: string; name: string; size: string; link: string; n: string; price: string };
 const draft = (key: number): Draft => ({ key, sizeId: "", name: "", size: "", link: "", n: "1", price: "" });
 
 type Saved = { lines: OrderLine[]; discount: number; delivery_fee: number; paid: number };
 /** The items of an order, with the running total and what is left to pay. saved = the order being changed. */
 export function OrderItems({ stock, saved }: { stock: StockChoice[]; saved?: Saved }) {
-  const [rows, setRows] = useState<Draft[]>(() => saved?.lines.map((l, i) => ({ key: i, from: i, color: l.color, sizeId: String(l.sizeId ?? ""), name: l.name, size: l.size ?? "", link: l.link ?? "", n: String(l.n), price: String(l.price) })) ?? [draft(0)]);
+  const [rows, setRows] = useState<Draft[]>(() => saved?.lines.map((l, i) => ({ key: i, from: i, photo: l.photo, color: l.color, sizeId: String(l.sizeId ?? ""), name: l.name, size: l.size ?? "", link: l.link ?? "", n: String(l.n), price: String(l.price) })) ?? [draft(0)]);
   const next = useRef(rows.length), [prepaid, setPrepaid] = useState("");
   const [discount, setDiscount] = useState(String(saved?.discount || "")), [delivery, setDelivery] = useState(String(saved?.delivery_fee || ""));
   const set = (key: number, part: Partial<Draft>) => setRows((all) => all.map((r) => (r.key === key ? { ...r, ...part } : r)));
@@ -169,7 +203,7 @@ export function OrderItems({ stock, saved }: { stock: StockChoice[]; saved?: Sav
     <>
       <fieldset className={css.wide}>
         <legend>Items</legend>
-        <input type="hidden" name="lines" value={JSON.stringify(rows.map(({ key: _, color: __, sizeId, ...r }) => (sizeId ? { from: r.from, sizeId: Number(sizeId), n: r.n, price: r.price } : r)))} />
+        <input type="hidden" name="lines" value={JSON.stringify(rows.map(({ key, color: _, photo: __, sizeId, ...r }) => (sizeId ? { from: r.from, sizeId: Number(sizeId), n: r.n, price: r.price } : { ...r, file: `photo-${key}` })))} />
         {rows.map((r, i) => (
           <div key={r.key} className={css.item} role="group" aria-label={`Item ${i + 1}`}>
             <label className={css.grow}>Where it comes from
@@ -183,6 +217,7 @@ export function OrderItems({ stock, saved }: { stock: StockChoice[]; saved?: Sav
             <label>Pieces<input required type="number" min={1} step={1} inputMode="numeric" value={r.n} onChange={(e) => set(r.key, { n: e.target.value })} /></label>
             <label>Selling price each<input required type="number" min={0} step={1} inputMode="numeric" value={r.price} onChange={(e) => set(r.key, { price: e.target.value })} /></label>
             {!r.sizeId && <label className={css.grow}>Shein link (optional)<input type="url" placeholder="https://" value={r.link} onChange={(e) => set(r.key, { link: e.target.value })} /></label>}
+            {!r.sizeId && <div className={`${css.grow} ${css.small}`}><PhotoInput name={`photo-${r.key}`} current={r.photo} label="Photo (optional)" size={800} /></div>}
             {rows.length > 1 && <button type="button" className={css.text} onClick={() => setRows(rows.filter((x) => x !== r))}>Remove item {i + 1}</button>}
           </div>
         ))}

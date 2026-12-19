@@ -79,7 +79,16 @@
 .sizes div input+input{border-radius:0 12px 12px 0;border-left:0}
 .photo{grid-row:span 2;display:grid;gap:6px;justify-items:start}
 .photo img,.photo i{width:120px;height:144px;object-fit:cover;border-radius:12px;background:var(--tint);display:grid;place-items:center;font-size:14px;font-style:normal;font-weight:400}
-.photo input{border:0!important;padding:10px 0!important;min-height:44px!important}
+.small .photo{grid-template-columns:auto minmax(0,1fr);gap:4px 14px;align-items:center}
+.small .photo>span,.small .photo small{grid-column:1/-1}
+.small .photo img,.small .photo i{width:72px;height:86px;text-align:center}
+.withpic{display:flex;align-items:center;gap:12px}
+.pic{flex:none;line-height:0}
+.pic img{width:56px;height:68px;object-fit:cover;border-radius:10px;background:var(--tint)}
+.photo>span{font-weight:600}
+.photo>div{width:100%;max-width:420px}
+.photo small:empty{display:none}
+.photo input[type=file]{border:0!important;padding:10px 0!important;min-height:44px!important}
 
 .switch button{display:inline-flex;align-items:center;gap:10px;min-height:44px;padding:0 16px 0 10px;border:0;border-radius:99px;background:#2b06160f;font-weight:600;white-space:nowrap}
 .switch i{width:36px;height:22px;border-radius:99px;background:#2b061680;position:relative;transition:background-color .15s ease}

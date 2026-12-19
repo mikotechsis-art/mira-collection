@@ -1,21 +1,23 @@
 import "server-only";
 import { z } from "zod";
 import { query, transaction, UserError, type Query } from "./db";
-import { atDay, link, optionalCost, pastDay, price, returnStock, takeStock, whole } from "./inventory";
+import { atDay, link, optionalCost, pastDay, price, returnStock, savePhoto, takeStock, whole } from "./inventory";
 import { byId, money, SHOP } from "./products";
 import { itemIdOf, samplesShown } from "./shop";
 import { PAY_METHODS, STATUSES, type Status } from "./status";
 
 /** id and color come from the website. sizeId is set when the pieces come out of the inventory. */
-export type OrderLine = { id?: string; name: string; color?: string; size?: string; n: number; price: number; sizeId?: number; link?: string };
+export type OrderLine = { id?: string; name: string; color?: string; size?: string; n: number; price: number; sizeId?: number; link?: string; photo?: number };
 export type Order = {
   id: number; created_at: Date; delivered_at: Date | null; source: "website" | "shop";
   name: string; phone: string; address: string; note: string;
   lines: OrderLine[]; discount: number; delivery_fee: number; total: number; status: Status; paid: number;
   item_cost: number | null; shipping_cost: number | null; tax_cost: number | null; // paid for this order
+  stock_photos: Record<string, number> | null; // photos of the inventory items, by sizeId
   stock_cost: number; stock_shipping: number; stock_tax: number; // came with the pieces taken from stock
 };
 
+export const photoOf = (o: Order, l: OrderLine) => l.photo ?? (l.sizeId ? o.stock_photos?.[l.sizeId] : undefined);
 const fromStock = (lines: OrderLine[]) => lines.flatMap((l) => (l.sizeId ? [{ sizeId: l.sizeId, n: l.n }] : []));
 
 const phone = z.string().trim().max(30, "Enter a valid phone number.").refine((v) => /^[+\d\s()-]+$/.test(v) && v.replace(/\D/g, "").length >= 9, "Enter a valid phone number.");
@@ -90,6 +92,7 @@ const method = z.enum(PAY_METHODS, "Choose how it was paid.");
 const Goods = z.object({
   discount: whole, delivery_fee: whole,
   lines: z.array(z.object({
+    file: z.string().regex(/^photo-\d{1,4}$/).optional(), // the form field with its photo
     from: z.number().int().min(0).optional(), // its place in the saved order, when changing one
     sizeId: z.number().int().positive().optional(),
     name: z.string().trim().max(120, "That item name is too long.").default(""),
@@ -101,7 +104,7 @@ const Goods = z.object({
 const NewOrder = z.object({ ...Customer.shape, ...Costs.shape, ...Goods.shape, key: z.uuid(), day: pastDay, prepaid: paidAmount, method });
 
 /** Looks up names and adds up the total. old = the lines saved before, when an order is changed. */
-async function readGoods(q: Query, g: z.infer<typeof Goods>, old: OrderLine[] = []) {
+async function readGoods(q: Query, g: z.infer<typeof Goods>, form: Record<string, unknown>, old: OrderLine[] = []) {
   const lines: OrderLine[] = [];
   for (const l of g.lines) {
     const was = l.from === undefined ? undefined : old[l.from];
@@ -113,7 +116,8 @@ async function readGoods(q: Query, g: z.infer<typeof Goods>, old: OrderLine[] = 
     } else {
       if (l.name.length < 2) throw new UserError("Enter a name for every item.");
       const web = was && !was.sizeId && was.name === l.name ? { id: was.id, color: was.color } : {};
-      lines.push({ ...web, name: l.name, size: l.size || undefined, link: l.link || undefined, n: l.n, price: l.price });
+      const photo = (l.file && await savePhoto(q, form[l.file])) || was?.photo;
+      lines.push({ ...web, ...(photo && { photo }), name: l.name, size: l.size || undefined, link: l.link || undefined, n: l.n, price: l.price });
     }
   }
   const items = lines.reduce((a, l) => a + l.n * l.price, 0), total = items - g.discount + g.delivery_fee;
@@ -122,16 +126,21 @@ async function readGoods(q: Query, g: z.infer<typeof Goods>, old: OrderLine[] = 
   return { lines, total };
 }
 
-export async function createShopOrder(raw: unknown): Promise<number> {
+const dropPhotos = (q: Query, gone: OrderLine[]) => q("delete from photos where id = any($1::int[])", [gone.flatMap((l) => l.photo ?? [])]);
+
+export async function createShopOrder(raw: Record<string, unknown>): Promise<number> {
   const o = NewOrder.parse(raw);
   return transaction(async (q) => {
-    const { lines, total } = await readGoods(q, o);
+    const { lines, total } = await readGoods(q, o, raw);
     if (o.prepaid > total) throw new UserError(`The prepayment is more than the order total of ${money(total)}.`);
     const row = (await q<{ id: number }>(
       `insert into orders (request_key, created_at, source, name, phone, address, note, lines, total, item_cost, shipping_cost, tax_cost, discount, delivery_fee)
        values ($1, ${atDay("$2")}, 'shop', $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11, $12, $13) on conflict (request_key) do nothing returning id`,
       [o.key, o.day, o.name, o.phone, o.address, o.note, JSON.stringify(lines), total, o.item_cost, o.shipping_cost, o.tax_cost, o.discount, o.delivery_fee])).at(0);
-    if (!row) return (await q<{ id: number }>("select id from orders where request_key = $1", [o.key]))[0].id; // the form was sent twice
+    if (!row) { // the form was sent twice
+      await dropPhotos(q, lines);
+      return (await q<{ id: number }>("select id from orders where request_key = $1", [o.key]))[0].id;
+    }
     await takeStock(q, row.id, fromStock(lines));
     if (o.prepaid) await q(`insert into payments (order_id, at, amount, method) values ($1, ${atDay("$2")}, $3, $4)`, [row.id, o.day, o.prepaid, o.method]);
     return row.id;
@@ -140,6 +149,7 @@ export async function createShopOrder(raw: unknown): Promise<number> {
 
 const ORDERS = `select o.id, o.created_at, o.delivered_at, o.source, o.name, o.phone, o.address, o.note, o.lines, o.discount, o.delivery_fee, o.total, o.status,
     o.item_cost::float8 as item_cost, o.shipping_cost::float8 as shipping_cost, o.tax_cost::float8 as tax_cost, st.stock_cost, st.stock_shipping, st.stock_tax,
+    (select jsonb_object_agg(s.id, i.photo) from jsonb_array_elements(o.lines) l join item_sizes s on s.id = (l->>'sizeId')::int join items i on i.id = s.item_id where i.photo is not null) as stock_photos,
     (select coalesce(sum(amount), 0)::float8 from payments where order_id = o.id) as paid
   from orders o cross join lateral (
     select coalesce(-sum(qty * unit_cost), 0)::float8 as stock_cost, coalesce(-sum(qty * unit_shipping), 0)::float8 as stock_shipping, coalesce(-sum(qty * unit_tax), 0)::float8 as stock_tax
@@ -209,12 +219,12 @@ export async function updateStatus(id: number, status: Status) {
 }
 
 /** Changes what is on an order. Its stock goes back first, then the new pieces are taken. */
-export async function editGoods(id: number, raw: unknown) {
+export async function editGoods(id: number, raw: Record<string, unknown>) {
   const g = Goods.parse(raw);
   await transaction(async (q) => {
     const o = await lock(q, id);
     if (o.status === "delivered" || o.status === "cancelled") throw new UserError(`This order is ${o.status}. Change its status to Arrived first, then change the items.`);
-    const { lines, total } = await readGoods(q, g, o.lines);
+    const { lines, total } = await readGoods(q, g, raw, o.lines);
     const [{ paid }] = await q<{ paid: number }>("select coalesce(sum(amount), 0)::float8 as paid from payments where order_id = $1", [id]);
     if (total < paid) throw new UserError(`The customer has already paid ${money(paid)}. Give the extra money back first.`);
     const held = (all: OrderLine[]) => {
@@ -229,6 +239,7 @@ export async function editGoods(id: number, raw: unknown) {
       await takeStock(q, id, fromStock(lines));
     }
     await q("update orders set lines = $2::jsonb, discount = $3, delivery_fee = $4, total = $5 where id = $1", [id, JSON.stringify(lines), g.discount, g.delivery_fee, total]);
+    await dropPhotos(q, o.lines.filter((l) => !lines.some((x) => x.photo === l.photo)));
   });
 }
 

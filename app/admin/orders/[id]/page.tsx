@@ -4,12 +4,12 @@ import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
 import { dayOf, today } from "@/lib/dates";
 import { stockChoices } from "@/lib/inventory";
-import { getOrder, listPayments, ordersBy, sums } from "@/lib/orders";
+import { getOrder, listPayments, ordersBy, photoOf, sums } from "@/lib/orders";
 import { money } from "@/lib/products";
 import { PAY_METHODS } from "@/lib/status";
 import { pay, removePayment, setCosts, setCustomer, setGoods, takeFromStock } from "../../actions";
 import { ActionForm, OrderItems } from "../../client";
-import { Amounts, br, Shell, StatusButtons, when } from "../../shell";
+import { Amounts, br, Pic, Shell, StatusButtons, when } from "../../shell";
 import css from "../../admin.module.css";
 
 export const metadata: Metadata = { title: "Order" };
@@ -37,7 +37,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
           <ul className={css.lines}>
             {o.lines.map((l, i) => (
               <li key={i}>
-                <span>{l.n} x {l.name}{[l.color, l.size].filter(Boolean).map((x) => `, ${x}`).join("")}</span><b>{money(l.n * l.price)}</b>
+                <span className={css.withpic}><Pic id={photoOf(o, l)} name={l.name} /><span>{l.n} x {l.name}{[l.color, l.size].filter(Boolean).map((x) => `, ${x}`).join("")}</span></span><b>{money(l.n * l.price)}</b>
                 <small>{l.sizeId ? "From my inventory" : l.link ? <a href={l.link} target="_blank" rel="noreferrer">Open on Shein</a> : "Ordered for this customer"}</small>
                 {!l.sizeId && !cancelled && stock.some((x) => x.qty >= l.n) && (
                   <details><summary>I have this in stock</summary>
