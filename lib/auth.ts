@@ -18,13 +18,16 @@ export const stamp = (text: string) => sign(`stamp:${text}`).toString("base64url
 export const stampFits = (text: string, given: string) => adminReady() && same(sign(`stamp:${text}`), Buffer.from(given, "base64url"));
 
 /** The cookie says until when, and from which Telegram account if it was opened there. */
-export const isAdmin = cache(async () => {
-  if (!adminReady()) return false;
-  const [session, mac] = ((await cookies()).get(COOKIE)?.value ?? "").split("."), [until, person] = session.split("-");
-  if (!mac || !(Number(until) > Date.now()) || !same(sign(`session:${session}`), Buffer.from(mac, "base64url"))) return false;
+export const session = cache(async (): Promise<{ person?: { id: number; lang?: unknown } } | null> => {
+  if (!adminReady()) return null;
+  const [text, mac] = ((await cookies()).get(COOKIE)?.value ?? "").split("."), [until, person] = text.split("-");
+  if (!mac || !(Number(until) > Date.now()) || !same(sign(`session:${text}`), Buffer.from(mac, "base64url"))) return null;
   // Removing a Telegram account signs it out at once.
-  return !person || (await query("select 1 from settings where key = $1", [`telegram:${person}`])).length > 0;
+  if (!person) return {};
+  const [row] = await query<{ value: string }>("select value from settings where key = $1", [`telegram:${person}`]);
+  return row ? { person: { id: Number(person), lang: (JSON.parse(row.value) as { lang?: unknown }).lang } } : null;
 });
+export const isAdmin = async () => !!(await session());
 
 /** Every admin page calls this first. The sign-in form is at /admin. */
 export async function requireAdmin() {

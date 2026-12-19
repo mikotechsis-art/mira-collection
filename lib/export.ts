@@ -4,6 +4,7 @@ import { listItems } from "./inventory";
 import { listOrders, sums } from "./orders";
 import { listExpenses, profit, report, taxPaid, unitFor } from "./reports";
 import { EXPENSE_KINDS, LABEL } from "./status";
+import type { Key, Words } from "./words";
 
 type Cell = string | number | null;
 const round = (n: number) => Math.round(n * 100) / 100;
@@ -21,35 +22,36 @@ function cell(v: Cell) {
   return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
 }
 
-async function table(what: string, from: string, to: string): Promise<Cell[][] | null> {
+async function table(what: string, from: string, to: string, { t, say }: Words): Promise<Cell[][] | null> {
+  const heads = (...names: Key[]) => names.map((n) => t(n));
   if (what === "orders") {
     const orders = await listOrders(undefined, "", null);
-    return [["Order", "Order date", "Status", "Delivered", "From", "Customer", "Phone", "Address", "Items", "Discount", "Delivery fee", "Total", "Paid", "Left to pay", "Item cost", "Shipping cost", "Tax", "Profit", "Note"],
+    return [heads("Order", "Order date", "Status", "Delivered", "From", "Customer", "Phone", "Address", "Items", "Discount", "Delivery fee", "Total", "Paid", "Left to pay", "Item cost", "Shipping cost", "Tax", "Profit", "Note"),
       ...orders.map((o) => {
         const s = sums(o), off = o.status === "cancelled";
-        return [o.id, day(o.created_at), LABEL[o.status], day(o.delivered_at), o.source === "website" ? "Website" : "Shop", o.name, phone(o.phone), o.address,
-          o.lines.map((l) => `${l.n} x ${[l.name, l.color, l.size].filter(Boolean).join(", ")}`).join("; "), o.discount, o.delivery_fee, o.total, o.paid, off ? 0 : round(o.total - o.paid),
+        return [o.id, day(o.created_at), t(LABEL[o.status]), day(o.delivered_at), o.source === "website" ? t("Website") : t("Shop"), o.name, phone(o.phone), o.address,
+          o.lines.map((l) => `${l.n} x ${[l.name, l.color && say(l.color), l.size].filter(Boolean).join(", ")}`).join("; "), o.discount, o.delivery_fee, o.total, o.paid, off ? 0 : round(o.total - o.paid),
           round(s.item), round(s.shipping), round(s.tax), off || s.missing ? null : round(s.profit), o.note];
       })];
   }
   if (what === "inventory") {
     const items = [...await listItems(), ...await listItems("", true)];
-    return [["Item", "Category", "In use", "In the shop", "Pieces", "Sizes", "Cost each", "Shipping each", "Tax each", "Selling price", "Stock cost", "Sold", "Sold for", "Shein link"],
-      ...items.map((i) => [i.name, i.category, i.archived ? "Archived" : "Yes", i.visible ? "Yes" : "Hidden", i.qty, i.sizes.filter((s) => s.qty).map((s) => `${s.size}: ${s.qty}`).join("; "),
+    return [heads("Item", "Category", "In use", "In the shop", "Pieces", "Sizes", "Cost each", "Shipping each", "Tax each", "Selling price", "Stock cost", "Sold", "Sold for", "Shein link"),
+      ...items.map((i) => [i.name, i.category, i.archived ? t("Archived") : t("Yes"), i.visible ? t("Yes") : t("Hidden"), i.qty, i.sizes.filter((s) => s.qty).map((s) => `${s.size}: ${s.qty}`).join("; "),
         round(i.unit_cost), round(i.unit_shipping), round(i.unit_tax), i.price, round(i.value), i.sold, i.sold_for, i.link])];
   }
-  if (what === "expenses") return [["Date", "Type", "What it was for", "Amount"], ...(await listExpenses(from, to)).map((e) => [e.day, EXPENSE_KINDS[e.kind], e.note, e.amount])];
+  if (what === "expenses") return [heads("Date", "Type", "What it was for", "Amount"), ...(await listExpenses(from, to)).map((e) => [e.day, t(EXPENSE_KINDS[e.kind]), e.note, e.amount])];
   if (what === "report") {
     const { total, periods } = await report(from, to, unitFor(from, to));
-    return [["From", "To", "Orders delivered", "Pieces sold", "Sales", "Item cost", "Shipping", "Tax on items sold", "Expenses", "Lost or damaged", "Profit", "Tax paid", "Received from customers", "Pieces that came in", "Pieces left", "Stock cost"],
-      ...[...periods, total].map((p, i) => [i === periods.length ? `Total ${p.from}` : p.from, p.to, p.orders, p.pieces, ...[p.sales, p.itemCost, p.shipping, p.tax, p.expenses, p.loss, profit(p), taxPaid(p), p.received].map(round), p.stockIn, p.stockQty, round(p.stockValue)])];
+    return [heads("From", "To", "Orders delivered", "Pieces sold", "Sales", "Item cost", "Shipping", "Tax on items sold", "Expenses", "Lost or damaged", "Profit", "Tax paid", "Received from customers", "Pieces that came in", "Pieces left", "Stock cost"),
+      ...[...periods, total].map((p, i) => [i === periods.length ? t("Total {day}", { day: p.from }) : p.from, p.to, p.orders, p.pieces, ...[p.sales, p.itemCost, p.shipping, p.tax, p.expenses, p.loss, profit(p), taxPaid(p), p.received].map(round), p.stockIn, p.stockQty, round(p.stockValue)])];
   }
   return null;
 }
 
 /** One file for Excel, or null when there is no such file. */
-export async function exportFile(what: string, from: string, to: string) {
-  const rows = await table(what, from, to);
+export async function exportFile(what: string, from: string, to: string, w: Words) {
+  const rows = await table(what, from, to, w);
   if (!rows) return null;
   const name = what === "orders" || what === "inventory" ? `${what}-${today()}` : `${what}-${from}-to-${to}`;
   // The mark at the start tells Excel the file can have Amharic in it.

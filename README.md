@@ -30,6 +30,12 @@ Everything is in `lib/products.ts`: shop name, phone, products, prices, colours 
 Put photos in `public/photos` and add `photo: "/photos/dress.jpg"` to the product.
 Set `sample: false` once the products are real.
 
+## Languages
+
+The shop, admin, mini app, bot, receipts and Excel files are in English and Amharic. The switch is at the top of every page, and `/language` in the bot. Each Telegram account keeps its own language.
+
+English text is the key. The Amharic is in `lib/am-shop.ts` (shop) and `lib/am-admin.ts` (admin, bot and messages): change the words there. Item names, customer names and notes appear as they were typed.
+
 ## Put it online
 
 The database is on Neon and the site runs on Render. `render.yaml` holds Render's settings, and every push to `main` updates the site.
@@ -46,6 +52,6 @@ The admin pages also run as a Telegram mini app, with the same data.
 2. Set `TELEGRAM_BOT_TOKEN` on the host and in `.env.render`, put the site online, then run `node scripts/telegram.mjs`. This connects the bot to the site.
 3. Open the bot and tap the button. Each account gives the admin password once. Accounts are listed, and can be removed, under **Telegram accounts** at the bottom of every admin page.
 
-The bot also answers in its chat: `/today`, `/orders`, `/unpaid`, `/stock`, `/report`, `/expenses` and `/excel`, or type a name, phone, order number or item. It sends a message for every new website order. Only the accounts above get any data.
+The bot also answers in its chat: `/today`, `/orders`, `/unpaid`, `/stock`, `/report`, `/expenses`, `/excel` and `/language`, or type a name, phone, order number or item. It sends a message for every new website order. Only the accounts above get any data.
 
 Keep the token private: whoever has it controls the bot.

@@ -124,7 +124,7 @@ export async function takeStock(q: Query, orderId: number, wanted: { sizeId: num
   // Same order every time, so two orders saved together never wait on each other.
   for (const [sizeId, n] of [...sum].sort((a, b) => a[0] - b[0])) {
     const h = await held(q, sizeId);
-    if (h.qty < n) throw new UserError(h.qty ? `Only ${h.qty} left of ${h.label}.` : `${h.label} is sold out.`);
+    if (h.qty < n) throw new UserError(h.qty ? "Only {n} left of {item}." : "{item} is sold out.", { n: h.qty, item: h.label });
     // Never dated before the stock came in, or an old day would show less than 0 pieces.
     await q(`insert into stock_moves (size_id, at, kind, qty, unit_cost, unit_shipping, unit_tax, order_id)
       select $1::int, greatest(o.created_at, $2::timestamptz), 'sale', $3::int, $4::numeric, $5::numeric, $6::numeric, o.id from orders o where o.id = $7`,
@@ -148,7 +148,7 @@ export async function correctStock(raw: unknown) {
   const { sizeId, count, note } = Count.parse(raw);
   await transaction(async (q) => {
     const h = await held(q, sizeId);
-    if (count === h.qty) throw new UserError(`The stock of ${h.label} is already ${count}.`);
+    if (count === h.qty) throw new UserError("The stock of {item} is already {n}.", { item: h.label, n: count });
     if (!h.qty) throw new UserError("Nothing is in stock for this size. Use Add stock, so its cost is saved too.");
     await q("insert into stock_moves (size_id, kind, qty, unit_cost, unit_shipping, unit_tax, note) values ($1, 'adjust', $2, $3, $4, $5, $6)", [sizeId, count - h.qty, h.cost, h.shipping, h.tax, note]);
   });

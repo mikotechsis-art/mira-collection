@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, type CSSProperties, type ReactNode } from "re
 import { drawArt } from "@/lib/art";
 import { animatePicture, type Drawing } from "@/lib/browser";
 import type { Product } from "@/lib/products";
+import { useWords } from "./words";
 
 type PictureProps = { product: Product; color: string; width?: number; height?: number; still?: boolean; plain?: boolean; style?: CSSProperties };
 
@@ -26,12 +27,12 @@ export function Picture({ product, color, width = 480, height = 576, still, plai
 
 type SwatchProps = { label: string; options: Record<string, string>; value: string; onPick: (name: string, el: HTMLElement) => void };
 export function Swatches({ label, options, value, onPick }: SwatchProps) {
-  const name = useId();
+  const name = useId(), { say } = useWords();
   return (
     <div className="sws" role="radiogroup" aria-label={label}>
       {Object.entries(options).map(([k, hex]) => (
-        <label key={k} className="sw" title={k} style={{ "--c": hex } as CSSProperties}>
-          <input type="radio" name={name} value={k} aria-label={k} checked={k === value} onChange={(e) => onPick(k, e.currentTarget)} /><i />
+        <label key={k} className="sw" title={say(k)} style={{ "--c": hex } as CSSProperties}>
+          <input type="radio" name={name} value={k} aria-label={say(k)} checked={k === value} onChange={(e) => onPick(k, e.currentTarget)} /><i />
         </label>
       ))}
     </div>

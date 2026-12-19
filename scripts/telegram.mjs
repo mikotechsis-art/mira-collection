@@ -24,8 +24,8 @@ if (ready !== 200) {
 }
 await call("setChatMenuButton", { menu_button: { type: "web_app", text: "Open admin", web_app: { url: new URL("/admin", site).href } } });
 await call("setMyCommands", { commands: [
-  ["menu", "Everything in one place"], ["today", "Today's sales and profit"], ["orders", "Orders by status"], ["unpaid", "Who still has to pay"], ["stock", "Stock, low and sold out"],
-  ["report", "Sales and profit by week, month or year"], ["expenses", "What was spent"], ["excel", "Get an Excel file"],
+  ["menu", "Everything in one place"], ["today", "Today's sales and profit"], ["orders", "Newest orders"], ["unpaid", "Who still has to pay"], ["stock", "Stock, low and sold out"],
+  ["report", "Sales and profit by week, month or year"], ["expenses", "What was spent"], ["excel", "Get an Excel file"], ["language", "አማርኛ / English"],
 ].map(([command, description]) => ({ command, description })) });
 await call("setMyDescription", { description: "Orders, stock, expenses and reports for the shop owner. Press Start to begin." });
 await call("setMyShortDescription", { short_description: "Shop admin: orders, stock, expenses and reports." });

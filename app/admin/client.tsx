@@ -3,14 +3,14 @@ import { unstable_rethrow, useRouter } from "next/navigation";
 import { useActionState, useEffect, useRef, useState, useTransition, type ChangeEvent, type ClipboardEvent, type FormEvent, type ReactNode } from "react";
 import type { StockChoice } from "@/lib/inventory";
 import type { Customer, OrderLine } from "@/lib/orders";
-import { money } from "@/lib/products";
 import { PAY_METHODS } from "@/lib/status";
 import { connectTelegram, login, logout, telegramLogin, telegramState } from "./actions";
 import css from "./admin.module.css";
 import { askFirst, buzz, telegramData, webApp } from "./telegram/webapp";
+import { useAdminWords } from "./words";
 
 export function LoginForm() {
-  const [error, action, busy] = useActionState(login, null), router = useRouter();
+  const [error, action, busy] = useActionState(login, null), router = useRouter(), { t } = useAdminWords();
   const [telegram, setTelegram] = useState<{ data: string; checking: boolean; name?: string }>();
   useEffect(() => {
     const data = telegramData();
@@ -18,13 +18,13 @@ export function LoginForm() {
     setTelegram({ data, checking: true });
     telegramLogin(data).then((r) => { if (r.ok) router.refresh(); else setTelegram({ data, checking: false, name: r.name }); }, () => setTelegram({ data, checking: false }));
   }, [router]);
-  if (telegram?.checking) return <p role="status">Opening...</p>;
+  if (telegram?.checking) return <p role="status">{t("Opening...")}</p>;
   return (
     <form action={action}>
-      {telegram && <p>{telegram.name ? `Hello ${telegram.name}. Enter the admin password once. After that, this Telegram account opens the admin by itself.` : "Telegram could not confirm your account, so use the password. To try again, close this and open it from the bot."}</p>}
+      {telegram && <p>{telegram.name ? t("Hello {name}. Enter the admin password once. After that, this Telegram account opens the admin by itself.", { name: telegram.name }) : t("Telegram could not confirm your account, so use the password. To try again, close this and open it from the bot.")}</p>}
       <input type="hidden" name="telegram" value={telegram?.data ?? ""} />
-      <label>Password<input name="password" type="password" autoComplete="current-password" required autoFocus /></label>
-      <button className="btn" disabled={busy}>Sign in</button>
+      <label>{t("Password")}<input name="password" type="password" autoComplete="current-password" required autoFocus /></label>
+      <button className="btn" disabled={busy}>{t("Sign in")}</button>
       <p role="alert" className="error">{error}</p>
     </form>
   );
@@ -32,7 +32,7 @@ export function LoginForm() {
 
 /** Someone who was already signed in never sees the sign-in form, so the bot would not know them. This asks. */
 export function ConnectBot() {
-  const [now, setNow] = useState<{ state: "new" | "old" | "done" | "failed"; name?: string }>(), [busy, start] = useTransition();
+  const [now, setNow] = useState<{ state: "new" | "old" | "done" | "failed"; name?: string }>(), [busy, start] = useTransition(), { t, rich } = useAdminWords();
   useEffect(() => {
     const data = telegramData();
     if (data) telegramState(data).then((r) => { if (r.state !== "known") setNow({ state: r.state, name: r.name }); }, () => {});
@@ -45,16 +45,17 @@ export function ConnectBot() {
   });
   return (
     <div className={css.warn} role="status">
-      {now.state === "new" && <><p>The bot does not know your Telegram account yet. Is <b>{now.name}</b> you? Then connect it, and the bot will answer you in the chat.</p><button type="button" className="btn" disabled={busy} onClick={connect}>Connect my account</button></>}
-      {now.state === "done" && <p>Connected. Go back to the chat and send /orders.</p>}
-      {now.state === "old" && <p>The bot does not know your Telegram account yet. Close this app completely, then open it again from the bot.</p>}
-      {now.state === "failed" && <p>That did not work. Close this app completely, then open it again from the bot.</p>}
+      {now.state === "new" && <><p>{rich("The bot does not know your Telegram account yet. Is {name} you? Then connect it, and the bot will answer you in the chat.", { name: <b>{now.name}</b> })}</p><button type="button" className="btn" disabled={busy} onClick={connect}>{t("Connect my account")}</button></>}
+      {now.state === "done" && <p>{t("Connected. Go back to the chat and send /orders.")}</p>}
+      {now.state === "old" && <p>{t("The bot does not know your Telegram account yet. Close this app completely, then open it again from the bot.")}</p>}
+      {now.state === "failed" && <p>{t("That did not work. Close this app completely, then open it again from the bot.")}</p>}
     </div>
   );
 }
 
 export function LogoutForm() {
-  return <form action={(form) => { form.set("telegram", telegramData()); return logout(form); }}><button>Sign out</button></form>;
+  const { t } = useAdminWords();
+  return <form action={(form) => { form.set("telegram", telegramData()); return logout(form); }}><button>{t("Sign out")}</button></form>;
 }
 
 /** Looks for new orders every 20 seconds while the page is open. */
@@ -74,7 +75,7 @@ export type Result = { error?: string; ok?: string } | undefined;
 /** A form that keeps what was typed when saving fails. fresh = empty it again after saving.
     ask = a question before saving, or one for each button value that needs it. */
 export function ActionForm({ action, children, className, ask, fresh }: { action: (form: FormData) => Promise<Result>; children: ReactNode; className?: string; ask?: string | Record<string, string>; fresh?: boolean }) {
-  const [busy, start] = useTransition(), [result, setResult] = useState<Result>(), [round, setRound] = useState(0);
+  const [busy, start] = useTransition(), [result, setResult] = useState<Result>(), [round, setRound] = useState(0), { t } = useAdminWords();
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const button = (e.nativeEvent as SubmitEvent).submitter, question = typeof ask === "string" ? ask : ask?.[button?.getAttribute("value") ?? ""];
@@ -90,7 +91,7 @@ export function ActionForm({ action, children, className, ask, fresh }: { action
         if (fresh && !r?.error) setRound((n) => n + 1);
       } catch (error) {
         unstable_rethrow(error); // lets a redirect through
-        setResult({ error: "No connection. Check your internet and try again." });
+        setResult({ error: t("No connection. Check your internet and try again.") });
       }
     });
   }
@@ -104,28 +105,28 @@ export function ActionForm({ action, children, className, ask, fresh }: { action
 }
 
 /** A pasted address: the picture itself when it is one, or else what to do. */
-async function fromShein(text: string) {
+async function fromShein(text: string, t: ReturnType<typeof useAdminWords>["t"]) {
   const url = URL.parse(text.startsWith("//") ? `https:${text}` : text);
-  if (!url) throw new Error("Paste a picture, or the address of a Shein picture.");
+  if (!url) throw new Error(t("Paste a picture, or the address of a Shein picture."));
   if (url.hostname !== "img.ltwebstatic.com") {
     throw new Error(/(^|\.)shein\./.test(url.hostname)
-      ? "This is the product page, and Shein does not let other sites read it. On that page, right-click the picture, choose Copy image, and paste it here."
-      : "Only Shein picture addresses work here. You can also copy the picture itself and paste it.");
+      ? t("This is the product page, and Shein does not let other sites read it. On that page, right-click the picture, choose Copy image, and paste it here.")
+      : t("Only Shein picture addresses work here. You can also copy the picture itself and paste it."));
   }
   const r = await fetch(`/admin/shein-photo?url=${encodeURIComponent(url.href)}`).catch(() => null);
-  if (!r?.ok) throw new Error("Shein did not send that picture. Copy the picture itself and paste it here.");
+  if (!r?.ok) throw new Error(t("Shein did not send that picture. Copy the picture itself and paste it here."));
   return r.blob();
 }
 
 /** A photo from a file, a pasted picture, or a Shein picture address.
     Phone photos are several MB, so they are made smaller here before they are sent. */
-export function PhotoInput({ current, name = "photo", label = "Photo", size = 1000 }: { current?: number | null; name?: string; label?: string; size?: number }) {
-  const [preview, setPreview] = useState(current ? `/admin/photo/${current}` : ""), [problem, setProblem] = useState(""), [busy, setBusy] = useState(false);
+export function PhotoInput({ current, name = "photo", label, size = 1000 }: { current?: number | null; name?: string; label: string; size?: number }) {
+  const [preview, setPreview] = useState(current ? `/admin/photo/${current}` : ""), [problem, setProblem] = useState(""), [busy, setBusy] = useState(false), { t } = useAdminWords();
   const input = useRef<HTMLInputElement>(null), turn = useRef(0);
   async function use(get: () => Promise<Blob>, unreadable: string) {
     const mine = ++turn.current, field = input.current!;
     setProblem(""); setBusy(true);
-    field.setCustomValidity("The photo is still being prepared. Try again in a second.");
+    field.setCustomValidity(t("The photo is still being prepared. Try again in a second."));
     let said = "";
     try {
       const blob = await get(), image = await createImageBitmap(blob).catch(() => { throw new Error(unreadable); });
@@ -146,26 +147,26 @@ export function PhotoInput({ current, name = "photo", label = "Photo", size = 10
   }
   async function pick(e: ChangeEvent<HTMLInputElement>) {
     const field = e.currentTarget, file = field.files?.[0];
-    if (file && (await use(async () => file, "This photo cannot be opened. Try a JPG or PNG.")) === false) field.value = "";
+    if (file && (await use(async () => file, t("This photo cannot be opened. Try a JPG or PNG."))) === false) field.value = "";
   }
-  const address = (text: string) => { if (text.trim()) use(() => fromShein(text.trim()), "That picture cannot be opened."); };
+  const address = (text: string) => { if (text.trim()) use(() => fromShein(text.trim(), t), t("That picture cannot be opened.")); };
   function paste(e: ClipboardEvent<HTMLInputElement>) {
     const file = [...e.clipboardData.files].find((f) => f.type.startsWith("image/"));
     if (!file) return address(e.clipboardData.getData("text"));
     e.preventDefault();
     e.currentTarget.value = "";
-    use(async () => file, "That picture cannot be opened.");
+    use(async () => file, t("That picture cannot be opened."));
   }
   return (
     <div className={css.photo} aria-busy={busy}>
       <span>{label}</span>
-      {preview ? <img src={preview} alt="" /> : <i>No photo yet</i>}
+      {preview ? <img src={preview} alt="" /> : <i>{t("No photo yet")}</i>}
       <div>
         <input ref={input} type="file" name={name} accept="image/*" aria-label={label} onChange={pick} />
-        <input type="text" aria-label={`${label}: paste a picture`} placeholder="Or paste a picture here" autoComplete="off" onPaste={paste}
+        <input type="text" aria-label={t("{label}: paste a picture", { label })} placeholder={t("Or paste a picture here")} autoComplete="off" onPaste={paste}
           onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); address(e.currentTarget.value); } }} />
       </div>
-      <small role="status">{busy && "Getting the photo..."}</small>
+      <small role="status">{busy && t("Getting the photo...")}</small>
       <small role="alert" className="error">{problem}</small>
     </div>
   );
@@ -173,29 +174,29 @@ export function PhotoInput({ current, name = "photo", label = "Photo", size = 10
 
 /** Size and how many pieces came in. Rows left at 0 are ignored. */
 export function SizeRows({ sizes }: { sizes: string[] }) {
-  const [rows, setRows] = useState(() => sizes.map((size) => ({ size, qty: "" })));
+  const [rows, setRows] = useState(() => sizes.map((size) => ({ size, qty: "" }))), { t } = useAdminWords();
   const set = (i: number, part: Partial<(typeof rows)[number]>) => setRows((all) => all.map((r, j) => (j === i ? { ...r, ...part } : r)));
   return (
     <fieldset className={css.wide}>
-      <legend>Pieces by size</legend>
+      <legend>{t("Pieces by size")}</legend>
       <input type="hidden" name="sizes" value={JSON.stringify(rows.filter((r) => Number(r.qty) || r.qty.trim()))} />
       <div className={css.sizes}>
         {rows.map((r, i) => (
           <div key={i}>
-            <input aria-label={`Size ${i + 1}`} placeholder="Size" value={r.size} maxLength={20} onChange={(e) => set(i, { size: e.target.value })} />
-            <input aria-label={`Pieces of size ${r.size || i + 1}`} placeholder="0" type="number" min={0} step={1} inputMode="numeric" value={r.qty} onChange={(e) => set(i, { qty: e.target.value })} />
+            <input aria-label={t("Size {n}", { n: i + 1 })} placeholder={t("Size")} value={r.size} maxLength={20} onChange={(e) => set(i, { size: e.target.value })} />
+            <input aria-label={t("Pieces of size {size}", { size: r.size || i + 1 })} placeholder="0" type="number" min={0} step={1} inputMode="numeric" value={r.qty} onChange={(e) => set(i, { qty: e.target.value })} />
           </div>
         ))}
-        <button type="button" className={css.soft} onClick={() => setRows([...rows, { size: "", qty: "" }])}>Add a size</button>
+        <button type="button" className={css.soft} onClick={() => setRows([...rows, { size: "", qty: "" }])}>{t("Add a size")}</button>
       </div>
-      <p className="note">Write any size you need, such as 38 or One size.</p>
+      <p className="note">{t("Write any size you need, such as 38 or One size.")}</p>
     </fieldset>
   );
 }
 
 /** Phone, name and address. A known phone number fills in the rest. */
 export function CustomerFields({ known }: { known: Customer[] }) {
-  const [c, setC] = useState({ phone: "", name: "", address: "" });
+  const [c, setC] = useState({ phone: "", name: "", address: "" }), { t } = useAdminWords();
   const digits = (p: string) => p.replace(/\D/g, "").slice(-9), find = (p: string) => (digits(p).length === 9 ? known.find((k) => digits(k.phone) === digits(p)) : undefined);
   const match = find(c.phone), set = (part: Partial<typeof c>) => setC((old) => ({ ...old, ...part }));
   function phone(value: string) {
@@ -206,23 +207,24 @@ export function CustomerFields({ known }: { known: Customer[] }) {
   }
   return (
     <>
-      <label>Phone number<input name="phone" type="tel" list="customers" required maxLength={30} autoComplete="off" value={c.phone} onChange={(e) => phone(e.target.value)} />
-        {match && <small role="status">Returning customer, {match.orders} {match.orders === 1 ? "order" : "orders"} before</small>}</label>
+      <label>{t("Phone number")}<input name="phone" type="tel" list="customers" required maxLength={30} autoComplete="off" value={c.phone} onChange={(e) => phone(e.target.value)} />
+        {match && <small role="status">{t(match.orders === 1 ? "Returning customer, {n} order before" : "Returning customer, {n} orders before", { n: match.orders })}</small>}</label>
       <datalist id="customers">{known.map((k) => <option key={k.phone} value={k.phone}>{k.name}</option>)}</datalist>
-      <label>Name<input name="name" required minLength={2} maxLength={80} autoComplete="off" value={c.name} onChange={(e) => set({ name: e.target.value })} /></label>
-      <label>Address (optional)<input name="address" maxLength={300} autoComplete="off" value={c.address} onChange={(e) => set({ address: e.target.value })} /></label>
+      <label>{t("Name")}<input name="name" required minLength={2} maxLength={80} autoComplete="off" value={c.name} onChange={(e) => set({ name: e.target.value })} /></label>
+      <label>{t("Address (optional)")}<input name="address" maxLength={300} autoComplete="off" value={c.address} onChange={(e) => set({ address: e.target.value })} /></label>
     </>
   );
 }
 
 export function PrintButton() {
-  return <button type="button" className="btn" onClick={() => { const app = webApp(); if (app) app.openLink(location.href); else print(); }}><span className={css.web}>Print or save as PDF</span><span className={css.tg}>Open in browser to print</span></button>;
+  const { t } = useAdminWords();
+  return <button type="button" className="btn" onClick={() => { const app = webApp(); if (app) app.openLink(location.href); else print(); }}><span className={css.web}>{t("Print or save as PDF")}</span><span className={css.tg}>{t("Open in browser to print")}</span></button>;
 }
 export function CopyButton({ text }: { text: string }) {
-  const [said, setSaid] = useState("");
+  const [said, setSaid] = useState(""), { t } = useAdminWords();
   return (
     <>
-      <button type="button" className={css.soft} onClick={() => navigator.clipboard.writeText(text).then(() => setSaid("Copied. Paste it in Telegram or SMS."), () => setSaid("It could not be copied on this device."))}>Copy as a message</button>
+      <button type="button" className={css.soft} onClick={() => navigator.clipboard.writeText(text).then(() => setSaid(t("Copied. Paste it in Telegram or SMS.")), () => setSaid(t("It could not be copied on this device.")))}>{t("Copy as a message")}</button>
       <span role="status">{said}</span>
     </>
   );
@@ -235,43 +237,43 @@ type Saved = { lines: OrderLine[]; discount: number; delivery_fee: number; paid:
 /** The items of an order, with the running total and what is left to pay. saved = the order being changed. */
 export function OrderItems({ stock, saved }: { stock: StockChoice[]; saved?: Saved }) {
   const [rows, setRows] = useState<Draft[]>(() => saved?.lines.map((l, i) => ({ key: i, from: i, photo: l.photo, color: l.color, sizeId: String(l.sizeId ?? ""), name: l.name, size: l.size ?? "", link: l.link ?? "", n: String(l.n), price: String(l.price) })) ?? [draft(0)]);
-  const next = useRef(rows.length), [prepaid, setPrepaid] = useState("");
+  const next = useRef(rows.length), [prepaid, setPrepaid] = useState(""), { t, say, money } = useAdminWords();
   const [discount, setDiscount] = useState(String(saved?.discount || "")), [delivery, setDelivery] = useState(String(saved?.delivery_fee || ""));
   const set = (key: number, part: Partial<Draft>) => setRows((all) => all.map((r) => (r.key === key ? { ...r, ...part } : r)));
   const total = rows.reduce((a, r) => a + (Number(r.n) || 0) * (Number(r.price) || 0), 0) - (Number(discount) || 0) + (Number(delivery) || 0);
   return (
     <>
       <fieldset className={css.wide}>
-        <legend>Items</legend>
+        <legend>{t("Items")}</legend>
         <input type="hidden" name="lines" value={JSON.stringify(rows.map(({ key, color: _, photo: __, sizeId, ...r }) => (sizeId ? { from: r.from, sizeId: Number(sizeId), n: r.n, price: r.price } : { ...r, file: `photo-${key}` })))} />
         {rows.map((r, i) => (
-          <div key={r.key} className={css.item} role="group" aria-label={`Item ${i + 1}`}>
-            <label className={css.grow}>Where it comes from
+          <div key={r.key} className={css.item} role="group" aria-label={t("Item {n}", { n: i + 1 })}>
+            <label className={css.grow}>{t("Where it comes from")}
               <select value={r.sizeId} onChange={(e) => { const s = stock.find((x) => x.sizeId === Number(e.target.value)); set(r.key, { sizeId: e.target.value, ...(s && { price: String(s.price) }) }); }}>
-                <option value="">Order it from Shein</option>
-                {stock.length > 0 && <optgroup label="In my inventory">{stock.map((s) => <option key={s.sizeId} value={s.sizeId}>{s.name}, {s.size} ({s.qty} left)</option>)}</optgroup>}
+                <option value="">{t("Order it from Shein")}</option>
+                {stock.length > 0 && <optgroup label={t("In my inventory")}>{stock.map((s) => <option key={s.sizeId} value={s.sizeId}>{t("{item} ({n} left)", { item: `${s.name}, ${s.size}`, n: s.qty })}</option>)}</optgroup>}
               </select>
             </label>
-            {!r.sizeId && <label className={css.grow}>Item name{r.color && ` (${r.color})`}<input required minLength={2} maxLength={120} value={r.name} onChange={(e) => set(r.key, { name: e.target.value })} /></label>}
-            {!r.sizeId && <label>Size<input maxLength={20} value={r.size} onChange={(e) => set(r.key, { size: e.target.value })} /></label>}
-            <label>Pieces<input required type="number" min={1} step={1} inputMode="numeric" value={r.n} onChange={(e) => set(r.key, { n: e.target.value })} /></label>
-            <label>Selling price each<input required type="number" min={0} step={1} inputMode="numeric" value={r.price} onChange={(e) => set(r.key, { price: e.target.value })} /></label>
-            {!r.sizeId && <label className={css.grow}>Shein link (optional)<input type="url" placeholder="https://" value={r.link} onChange={(e) => set(r.key, { link: e.target.value })} /></label>}
-            {!r.sizeId && <div className={`${css.grow} ${css.small}`}><PhotoInput name={`photo-${r.key}`} current={r.photo} label="Photo (optional)" size={800} /></div>}
-            {rows.length > 1 && <button type="button" className={css.text} onClick={() => setRows(rows.filter((x) => x !== r))}>Remove item {i + 1}</button>}
+            {!r.sizeId && <label className={css.grow}>{t("Item name")}{r.color && ` (${say(r.color)})`}<input required minLength={2} maxLength={120} value={r.name} onChange={(e) => set(r.key, { name: e.target.value })} /></label>}
+            {!r.sizeId && <label>{t("Size")}<input maxLength={20} value={r.size} onChange={(e) => set(r.key, { size: e.target.value })} /></label>}
+            <label>{t("Pieces")}<input required type="number" min={1} step={1} inputMode="numeric" value={r.n} onChange={(e) => set(r.key, { n: e.target.value })} /></label>
+            <label>{t("Selling price each")}<input required type="number" min={0} step={1} inputMode="numeric" value={r.price} onChange={(e) => set(r.key, { price: e.target.value })} /></label>
+            {!r.sizeId && <label className={css.grow}>{t("Shein link (optional)")}<input type="url" placeholder="https://" value={r.link} onChange={(e) => set(r.key, { link: e.target.value })} /></label>}
+            {!r.sizeId && <div className={`${css.grow} ${css.small}`}><PhotoInput name={`photo-${r.key}`} current={r.photo} label={t("Photo (optional)")} size={800} /></div>}
+            {rows.length > 1 && <button type="button" className={css.text} onClick={() => setRows(rows.filter((x) => x !== r))}>{t("Remove item {n}", { n: i + 1 })}</button>}
           </div>
         ))}
-        <button type="button" className={css.soft} onClick={() => setRows([...rows, draft(next.current++)])}>Add another item</button>
+        <button type="button" className={css.soft} onClick={() => setRows([...rows, draft(next.current++)])}>{t("Add another item")}</button>
       </fieldset>
       <fieldset className={css.wide}>
-        <legend>{saved ? "Discount and delivery" : "Payment"}</legend>
+        <legend>{saved ? t("Discount and delivery") : t("Payment")}</legend>
         <div className={css.fields}>
-          <label>Discount (Br)<input name="discount" type="number" min={0} step={1} inputMode="numeric" placeholder="0" value={discount} onChange={(e) => setDiscount(e.target.value)} /></label>
-          <label>Delivery fee (Br)<input name="delivery_fee" type="number" min={0} step={1} inputMode="numeric" placeholder="0" value={delivery} onChange={(e) => setDelivery(e.target.value)} /></label>
-          {!saved && <><label>Paid in advance (Br)<input name="prepaid" type="number" min={0} step="0.01" inputMode="decimal" placeholder="0" value={prepaid} onChange={(e) => setPrepaid(e.target.value)} /></label>
-          <label>Paid with<select name="method">{PAY_METHODS.map((m) => <option key={m}>{m}</option>)}</select></label></>}
+          <label>{t("Discount (Br)")}<input name="discount" type="number" min={0} step={1} inputMode="numeric" placeholder="0" value={discount} onChange={(e) => setDiscount(e.target.value)} /></label>
+          <label>{t("Delivery fee (Br)")}<input name="delivery_fee" type="number" min={0} step={1} inputMode="numeric" placeholder="0" value={delivery} onChange={(e) => setDelivery(e.target.value)} /></label>
+          {!saved && <><label>{t("Paid in advance (Br)")}<input name="prepaid" type="number" min={0} step="0.01" inputMode="decimal" placeholder="0" value={prepaid} onChange={(e) => setPrepaid(e.target.value)} /></label>
+          <label>{t("Paid with")}<select name="method">{PAY_METHODS.map((m) => <option key={m} value={m}>{t(m)}</option>)}</select></label></>}
         </div>
-        <p className={css.sum}><span>Total <b>{money(total)}</b></span><span>Left to pay <b>{money(total - (saved?.paid ?? (Number(prepaid) || 0)))}</b></span></p>
+        <p className={css.sum}><span>{t("Total")} <b>{money(total)}</b></span><span>{t("Left to pay")} <b>{money(total - (saved?.paid ?? (Number(prepaid) || 0)))}</b></span></p>
       </fieldset>
     </>
   );

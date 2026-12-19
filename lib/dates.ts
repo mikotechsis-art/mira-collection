@@ -20,7 +20,7 @@ export function startOf(day: string, unit: Unit) {
 }
 
 /** The dates people ask for most: name, first day, last day. */
-export function ranges(): [string, string, string][] {
+export function ranges(): ["Today" | "This week" | "This month" | "Last month" | "This year", string, string][] {
   const now = today(), month = startOf(now, "month"), lastMonth = startOf(addDays(month, -1), "month");
   return [
     ["Today", now, now], ["This week", startOf(now, "week"), now], ["This month", month, now],
@@ -44,7 +44,9 @@ export function before(from: string, to: string): [string, string] {
   return [addDays(from, -back), addDays(to, -back)];
 }
 
-const long = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
-const month = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", month: "long", year: "numeric" });
-export const showDay = (day: string) => long.format(utc(day));
-export const showMonth = (day: string) => month.format(utc(day));
+// Amharic uses the same calendar as the date boxes, with the months in Amharic.
+const long = { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" } as const, month = { timeZone: "UTC", month: "long", year: "numeric" } as const;
+const days = { en: new Intl.DateTimeFormat("en-GB", long), am: new Intl.DateTimeFormat("am-ET-u-ca-gregory-nu-latn", long) };
+const months = { en: new Intl.DateTimeFormat("en-GB", month), am: new Intl.DateTimeFormat("am-ET-u-ca-gregory-nu-latn", month) };
+export const showDay = (day: string, lang: "en" | "am" = "en") => days[lang].format(utc(day));
+export const showMonth = (day: string, lang: "en" | "am" = "en") => months[lang].format(utc(day));

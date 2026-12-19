@@ -2,9 +2,10 @@ import "server-only";
 import { z } from "zod";
 import { query, transaction, UserError, type Query } from "./db";
 import { atDay, link, optionalCost, pastDay, price, returnStock, savePhoto, takeStock, whole } from "./inventory";
-import { byId, money, SHOP } from "./products";
+import { byId, SHOP } from "./products";
 import { itemIdOf, samplesShown } from "./shop";
 import { PAY_METHODS, STATUSES, type Status } from "./status";
+import type { Words } from "./words";
 
 /** id and color come from the website. sizeId is set when the pieces come out of the inventory. */
 export type OrderLine = { id?: string; name: string; color?: string; size?: string; n: number; price: number; sizeId?: number; link?: string; photo?: number };
@@ -32,17 +33,17 @@ const Input = z.object({
 
 export type PlaceResult = { ok: true; number: number; total: number } | { ok: false; error: string };
 
-/** onNew runs once for an order that was really added, not when the same one is sent twice. */
-export async function createOrder(raw: unknown, onNew?: (id: number) => void): Promise<PlaceResult> {
+/** say puts problems in the customer's language. onNew runs once for an order that was really added, not when the same one is sent twice. */
+export async function createOrder(raw: unknown, say: Words["say"], onNew?: (id: number) => void): Promise<PlaceResult> {
   const parsed = Input.safeParse(raw);
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+  if (!parsed.success) return { ok: false, error: say(parsed.error.issues[0].message) };
   try {
     let added = 0;
     const result = await transaction((q) => placeOrder(q, parsed.data, (id) => { added = id; }));
     if (added) onNew?.(added);
     return result;
   } catch (e) {
-    if (e instanceof UserError) return { ok: false, error: e.message };
+    if (e instanceof UserError) return { ok: false, error: say(e.text, e.vars) };
     throw e;
   }
 }
@@ -72,7 +73,7 @@ async function placeOrder(q: Query, { key, name, phone, address, total: seenTota
   }
   const total = lines.reduce((a, l) => a + l.price * l.n, 0);
   if (total > 2e9) throw new UserError("That order is too large. Please contact the shop.");
-  if (seenTotal !== undefined && seenTotal !== total) throw new UserError(`A price has changed, and the total is now ${money(total)}. Reload the page to see it.`);
+  if (seenTotal !== undefined && seenTotal !== total) throw new UserError("A price has changed, and the total is now {total}. Reload the page to see it.", { total: { br: total } });
 
   const row = (await q<{ id: number }>(
     "insert into orders (request_key, name, phone, address, lines, total) values ($1, $2, $3, $4, $5::jsonb, $6) on conflict (request_key) do nothing returning id",
@@ -126,7 +127,7 @@ async function readGoods(q: Query, g: z.infer<typeof Goods>, form: Record<string
     }
   }
   const items = lines.reduce((a, l) => a + l.n * l.price, 0), total = items - g.discount + g.delivery_fee;
-  if (g.discount > items) throw new UserError(`The discount is more than the items, which come to ${money(items)}.`);
+  if (g.discount > items) throw new UserError("The discount is more than the items, which come to {total}.", { total: { br: items } });
   if (total > 2e9) throw new UserError("That total is too large.");
   return { lines, total };
 }
@@ -137,7 +138,7 @@ export async function createShopOrder(raw: Record<string, unknown>): Promise<num
   const o = NewOrder.parse(raw);
   return transaction(async (q) => {
     const { lines, total } = await readGoods(q, o, raw);
-    if (o.prepaid > total) throw new UserError(`The prepayment is more than the order total of ${money(total)}.`);
+    if (o.prepaid > total) throw new UserError("The prepayment is more than the order total of {total}.", { total: { br: total } });
     const row = (await q<{ id: number }>(
       `insert into orders (request_key, created_at, source, name, phone, address, note, lines, total, item_cost, shipping_cost, tax_cost, discount, delivery_fee)
        values ($1, ${atDay("$2")}, 'shop', $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11, $12, $13) on conflict (request_key) do nothing returning id`,
@@ -231,7 +232,7 @@ export async function editGoods(id: number, raw: Record<string, unknown>) {
     if (o.status === "delivered" || o.status === "cancelled") throw new UserError(`This order is ${o.status}. Change its status to Arrived first, then change the items.`);
     const { lines, total } = await readGoods(q, g, raw, o.lines);
     const [{ paid }] = await q<{ paid: number }>("select coalesce(sum(amount), 0)::float8 as paid from payments where order_id = $1", [id]);
-    if (total < paid) throw new UserError(`The customer has already paid ${money(paid)}. Give the extra money back first.`);
+    if (total < paid) throw new UserError("The customer has already paid {paid}. Give the extra money back first.", { paid: { br: paid } });
     const held = (all: OrderLine[]) => {
       const sum = new Map<number, number>();
       for (const s of fromStock(all)) sum.set(s.sizeId, (sum.get(s.sizeId) ?? 0) + s.n);
@@ -282,9 +283,9 @@ export async function addPayment(id: number, raw: unknown) {
   await transaction(async (q) => {
     const o = await lock(q, id);
     const [{ paid }] = await q<{ paid: number }>("select coalesce(sum(amount), 0)::float8 as paid from payments where order_id = $1", [id]);
-    if (p.type === "refund" && p.amount > paid) throw new UserError(`The customer has only paid ${money(paid)}.`);
+    if (p.type === "refund" && p.amount > paid) throw new UserError("The customer has only paid {paid}.", { paid: { br: paid } });
     if (p.type === "paid" && o.status === "cancelled") throw new UserError("This order is cancelled.");
-    if (p.type === "paid" && p.amount > o.total - paid) throw new UserError(`Only ${money(o.total - paid)} is still owed.`);
+    if (p.type === "paid" && p.amount > o.total - paid) throw new UserError("Only {owed} is still owed.", { owed: { br: o.total - paid } });
     await q(`insert into payments (order_id, at, amount, method) values ($1, ${atDay("$2")}, $3, $4)`, [id, p.day, p.type === "refund" ? -p.amount : p.amount, p.method]);
   });
 }

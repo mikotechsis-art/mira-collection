@@ -8,15 +8,17 @@ import { addItem, archiveItem, correctStock, editItem, receiveStock, undoMove } 
 import { addPayment, createShopOrder, deletePayment, editGoods, fillFromStock, saveCosts, saveCustomer, updateStatus } from "@/lib/orders";
 import { addExpense, deleteExpense, editExpense } from "@/lib/reports";
 import { showItem, showSamples } from "@/lib/shop";
+import { getLang, getWords } from "@/lib/lang";
 import { STATUSES } from "@/lib/status";
 import { forget, isRemembered, readPerson, remember } from "@/lib/telegram";
+import type { Key } from "@/lib/words";
 import type { Result } from "./client";
 
 export async function login(_: string | null, form: FormData) {
   const person = readPerson(form.get("telegram"));
   const error = await signIn(String(form.get("password") ?? ""), person ?? undefined);
-  if (error) return error;
-  if (person) await remember(person);
+  if (error) return (await getWords()).say(error);
+  if (person) await remember(person, await getLang());
   redirect("/admin");
 }
 
@@ -40,7 +42,7 @@ export async function telegramState(data: string): Promise<{ state: "known" | "n
 export async function connectTelegram(data: string): Promise<boolean> {
   const person = readPerson(data);
   if (!person || !(await isAdmin())) return false;
-  await remember(person);
+  await remember(person, await getLang());
   await startSession(person); // so removing the account signs this phone out too
   return true;
 }
@@ -53,18 +55,19 @@ export async function logout(form: FormData) {
 }
 
 /** Every change goes through here: checks the sign-in, saves, and turns problems into a message. */
-async function change(work: () => Promise<unknown>, ok = "Saved."): Promise<Result> {
+async function change(work: () => Promise<unknown>, ok: Key | "" = "Saved."): Promise<Result> {
   if (!(await isAdmin())) redirect("/admin");
+  const { t, say } = await getWords();
   try {
     await work();
   } catch (e) {
-    if (e instanceof z.ZodError) return { error: e.issues[0].message };
-    if (e instanceof UserError) return { error: e.message };
+    if (e instanceof z.ZodError) return { error: say(e.issues[0].message) };
+    if (e instanceof UserError) return { error: say(e.text, e.vars) };
     console.error("Admin change failed", e);
-    return { error: "That was not saved. Please try again in a moment." };
+    return { error: t("That was not saved. Please try again in a moment.") };
   }
   revalidatePath("/admin", "layout");
-  return { ok };
+  return { ok: ok && t(ok) };
 }
 const Id = z.coerce.number().int().positive().max(2 ** 31 - 1);
 const id = (form: FormData, name = "id") => Id.parse(form.get(name));
@@ -87,7 +90,7 @@ export const forgetPerson = async (form: FormData) => change(() => forget(z.coer
 /** Telegram saves files without the sign-in cookie, so it gets a link that works for 10 minutes. */
 export async function downloadLink(address: string): Promise<string | null> {
   if (!(await isAdmin()) || !/^\/admin\/export\/[a-z]+(\?from=[\d-]+&to=[\d-]+)?$/.test(address)) return null;
-  const link = `${address}${address.includes("?") ? "&" : "?"}until=${Date.now() + 600_000}`;
+  const link = `${address}${address.includes("?") ? "&" : "?"}lang=${await getLang()}&until=${Date.now() + 600_000}`;
   return `${link}&stamp=${stamp(link)}`;
 }
 

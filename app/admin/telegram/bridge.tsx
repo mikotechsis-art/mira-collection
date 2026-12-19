@@ -3,6 +3,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { downloadLink } from "../actions";
 import css from "../admin.module.css";
+import { useAdminWords } from "../words";
 import { inTelegram, webApp } from "./webapp";
 
 /** The page one step up, for Telegram's back button. The four main pages have none. */
@@ -15,8 +16,9 @@ function parent(path: string) {
 
 /** Makes the admin behave like an app inside Telegram. Does nothing in a normal browser. */
 export function TelegramBridge() {
-  const path = usePathname(), router = useRouter(), [loaded, setLoaded] = useState(false);
+  const path = usePathname(), router = useRouter(), { t } = useAdminWords(), now = useRef(t), [loaded, setLoaded] = useState(false);
   const [photo, setPhoto] = useState(""), box = useRef<HTMLDialogElement>(null);
+  useEffect(() => { now.current = t; }, [t]);
 
   useEffect(() => {
     if (!inTelegram()) return;
@@ -40,7 +42,7 @@ export function TelegramBridge() {
       if (a.hasAttribute("download")) {
         take();
         const link = await downloadLink(url.pathname + url.search).catch(() => null);
-        if (!link) return app.showAlert("The file could not be made. Check your internet and try again.");
+        if (!link) return app.showAlert(now.current("The file could not be made. Check your internet and try again."));
         const full = location.origin + link;
         if (app.isVersionAtLeast("8.0")) app.downloadFile({ url: full, file_name: `${url.pathname.split("/").at(-1)}.csv` });
         else app.openLink(full);
@@ -65,8 +67,8 @@ export function TelegramBridge() {
 
   return (
     <dialog ref={box} className={css.viewer} onClose={() => setPhoto("")} onClick={() => setPhoto("")}>
-      {photo && <img src={photo} alt="The photo, full size" />}
-      <button type="button" className={css.soft}>Close</button>
+      {photo && <img src={photo} alt={t("The photo, full size")} />}
+      <button type="button" className={css.soft}>{t("Close")}</button>
     </dialog>
   );
 }

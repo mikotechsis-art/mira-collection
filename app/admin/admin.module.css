@@ -1,7 +1,7 @@
 .login{min-height:100svh;display:grid;align-content:center;justify-content:center;gap:24px;padding:20px}
 .login h1,.top h1{font:800 clamp(30px,4vw,42px)/1.05 var(--display);font-stretch:85%}
 .login form{display:grid;gap:16px;width:min(340px,88vw)}
-.login input,.form input,.form select,.form textarea,.search input,.inline select{display:block;width:100%;min-height:48px;margin-top:4px;padding:0 12px;border:1.5px solid #2b061640;border-radius:12px;font:16px var(--font-instrument),sans-serif;background:#fff;color:inherit}
+.login input,.form input,.form select,.form textarea,.search input,.inline select{display:block;width:100%;min-height:48px;margin-top:4px;padding:0 12px;border:1.5px solid #2b061640;border-radius:12px;font:16px var(--text);background:#fff;color:inherit}
 .page{max-width:1140px;margin:auto;padding:16px 16px 80px}
 .page h2{font-size:22px}
 .bar{display:flex;align-items:center;gap:8px 24px;flex-wrap:wrap;padding-bottom:12px;margin-bottom:28px;border-bottom:1px solid #2b06161f}
@@ -22,7 +22,7 @@
 .none{padding:32px 0}
 .soft{min-height:48px;padding:0 18px;border:0;border-radius:99px;background:color-mix(in srgb,var(--dye) 12%,#fff);font-weight:600}
 .search{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:20px}
-.search select{min-height:48px;padding:0 12px;border:1.5px solid #2b061640;border-radius:12px;font:16px var(--font-instrument),sans-serif;background:#fff;color:inherit}
+.search select{min-height:48px;padding:0 12px;border:1.5px solid #2b061640;border-radius:12px;font:16px var(--text);background:#fff;color:inherit}
 .search input{margin:0;width:auto}
 .search input[type=search]{flex:0 1 320px}
 .search label{display:grid;gap:4px;font-weight:600}
@@ -69,7 +69,7 @@
 .form legend{float:left;width:100%;font:700 20px/1.2 var(--display);padding:0 0 12px}
 .form legend+*{clear:both}
 .card .form>.contents>fieldset{padding:0;box-shadow:none}
-.card .form legend{font:600 17px/1.4 var(--font-instrument),sans-serif;padding:0 0 4px}
+.card .form legend{font:600 17px/1.4 var(--text);padding:0 0 4px}
 .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:16px;clear:both}
 .item{clear:both;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:0 0 18px;margin-bottom:18px;border-bottom:1px solid #2b06161f}
 .grow{grid-column:1/-1}
@@ -122,7 +122,7 @@ a.soft{display:inline-flex;align-items:center;text-decoration:none}
 .row{display:flex;gap:10px 14px;flex-wrap:wrap;align-items:center}
 .order>.row{grid-column:1/-1}
 .who h2{display:flex;align-items:center;gap:10px;flex-wrap:wrap;max-width:none}
-.badge{display:inline-block;padding:3px 11px;border-radius:99px;font:600 14px/1.45 var(--font-instrument),sans-serif;background:#2b06160f;color:var(--ink)}
+.badge{display:inline-block;padding:3px 11px;border-radius:99px;font:600 14px/1.45 var(--text);background:#2b06160f;color:var(--ink)}
 .badge[data-status=pending]{background:var(--sun)}
 .badge[data-status=ordered]{background:#dfe7ff}
 .badge[data-status=arrived]{background:#e9defb}

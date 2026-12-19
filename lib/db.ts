@@ -1,6 +1,7 @@
 import "server-only";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
+import { words, type Key, type Vars } from "./words";
 
 // With DATABASE_URL set, everything goes to Postgres. Without it the data is kept in the
 // .data folder by PGlite (Postgres in a file), which suits one computer only.
@@ -151,5 +152,7 @@ export async function transaction<T>(work: (q: Query) => Promise<T>): Promise<T>
   return (await open()).transaction(work);
 }
 
-/** A problem the person can fix. They are shown the message as it is. */
-export class UserError extends Error {}
+/** A problem the person can fix. They are shown the text in their own language. */
+export class UserError extends Error {
+  constructor(readonly text: Key, readonly vars: Vars = {}) { super(words("en", {}).say(text, vars)); }
+}

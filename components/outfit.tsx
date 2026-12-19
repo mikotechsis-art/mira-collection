@@ -4,8 +4,9 @@ import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useRef } from "react";
 import { flyToBag } from "@/lib/browser";
-import { byId, LOOK, money } from "@/lib/products";
+import { byId, LOOK } from "@/lib/products";
 import { useShop } from "./shop-provider";
+import { useWords } from "./words";
 import { Picture } from "./ui";
 
 gsap.registerPlugin(useGSAP, ScrollTrigger);
@@ -15,7 +16,7 @@ const sizeOf = (sizes?: string[]) => (sizes?.includes("M") ? "M" : sizes?.[0]);
 
 export function Outfit() {
   const section = useRef<HTMLElement>(null), stage = useRef<HTMLDivElement>(null);
-  const { add } = useShop();
+  const { add } = useShop(), { t, say, money } = useWords();
 
   useGSAP(() => {
     gsap.matchMedia().add("(prefers-reduced-motion:no-preference)", () => {
@@ -38,14 +39,14 @@ export function Outfit() {
   return (
     <div>
       <section className="look" id="look" ref={section}>
-        <div id="stage" ref={stage} role="img" aria-label={`An outfit laid out flat: ${look.map((l) => l.p.name).join(", ")}`}>
+        <div id="stage" ref={stage} role="img" aria-label={t("An outfit laid out flat: {names}", { names: look.map((l) => say(l.p.name)).join(", ") })}>
           {look.map((l) => <Picture key={l.id} product={l.p} color={l.color} width={600} height={720} plain style={{ position: "absolute", left: `${l.x}%`, top: `${l.y}%`, width: `${l.w}%`, height: "auto" }} />)}
         </div>
         <div className="looktext">
-          <h2>The whole outfit</h2>
-          <ul id="looklist">{look.map((l) => <li key={l.id}><span>{l.p.name}</span><span className="price">{money(l.p.price)}</span></li>)}</ul>
-          <button className="btn" id="add-look" onClick={addAll}>Add the outfit, {money(look.reduce((a, l) => a + l.p.price, 0))}</button>
-          <small>Clothes are added in size M. You can change that in your bag.</small>
+          <h2>{t("The whole outfit")}</h2>
+          <ul id="looklist">{look.map((l) => <li key={l.id}><span>{say(l.p.name)}</span><span className="price">{money(l.p.price)}</span></li>)}</ul>
+          <button className="btn" id="add-look" onClick={addAll}>{t("Add the outfit, {price}", { price: money(look.reduce((a, l) => a + l.p.price, 0)) })}</button>
+          <small>{t("Clothes are added in size M. You can change that in your bag.")}</small>
         </div>
       </section>
     </div>

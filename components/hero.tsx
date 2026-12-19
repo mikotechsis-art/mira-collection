@@ -7,6 +7,7 @@ import { createSilk, rgb } from "@/lib/art";
 import { calm, load, save } from "@/lib/browser";
 import { money, PRODUCTS, SHOP } from "@/lib/products";
 import { Picture, Swatches } from "./ui";
+import { useWords } from "./words";
 
 gsap.registerPlugin(useGSAP, ScrollTrigger);
 
@@ -16,6 +17,7 @@ const CLOTHES = PRODUCTS.filter((p) => p.type === "Clothes").slice(0, 6);
 const pale = (hex: string) => rgb(hex).map((v) => v + (1 - v) * .76);
 
 export function Hero({ captions }: { captions: boolean }) {
+  const { t, say, money } = useWords();
   const hero = useRef<HTMLElement>(null), canvas = useRef<HTMLCanvasElement>(null), word = useRef<HTMLHeadingElement>(null), ring = useRef<HTMLDivElement>(null);
   const [front, setFront] = useState(0);
   const [dye, setDye] = useState("Raspberry");
@@ -133,12 +135,12 @@ export function Hero({ captions }: { captions: boolean }) {
       </div>
       <div className="herofoot">
         <div>
-          <p className="lead">Clothes, bags and beauty, in colours you can play with.</p>
-          <a className="btn" href="#shop">Shop the collection</a>
+          <p className="lead">{t("Clothes, bags and beauty, in colours you can play with.")}</p>
+          <a className="btn" href="#shop">{t("Shop the collection")}</a>
         </div>
-        {captions && shown && <p id="front"><b>{shown.name}</b>{money(shown.price)}</p>}
-        <fieldset id="dyes" data-alone={!captions || undefined}><legend>Dye the silk</legend>
-          <Swatches label="Dye the silk" options={DYES} value={dye} onPick={(name, el) => { setDye(name); save("dye", name); const r = el.getBoundingClientRect(); ripple(r.left + 22, r.top + 22); }} />
+        {captions && shown && <p id="front"><b>{say(shown.name)}</b>{money(shown.price)}</p>}
+        <fieldset id="dyes" data-alone={!captions || undefined}><legend>{t("Dye the silk")}</legend>
+          <Swatches label={t("Dye the silk")} options={DYES} value={dye} onPick={(name, el) => { setDye(name); save("dye", name); const r = el.getBoundingClientRect(); ripple(r.left + 22, r.top + 22); }} />
         </fieldset>
       </div>
     </section>
